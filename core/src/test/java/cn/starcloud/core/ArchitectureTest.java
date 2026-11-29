@@ -21,7 +21,7 @@ public class ArchitectureTest {
         noClasses()
             .should()
             .dependOnClassesThat()
-            .resideInAnyPackage("javafx..", "android..", "java.awt..");
+            .resideInAnyPackage("build.krema..", "android..", "java.awt..");
     rule.check(classes);
   }
 }
