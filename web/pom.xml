@@ -41,6 +41,31 @@
     <sourceDirectory>back/src-java</sourceDirectory>
     <finalName>starcloud-web</finalName>
     <plugins>
+        <!-- Runs `npm run build` in front/ before process-resources copies dist/ into target/classes/assets.
+     Skipped with -Dskip.npm=true for backend-only rebuilds. -->
+        <plugin>
+            <groupId>org.codehaus.mojo</groupId>
+            <artifactId>exec-maven-plugin</artifactId>
+            <version>3.5.0</version>
+            <executions>
+                <execution>
+                    <id>npm-build</id>
+                    <phase>generate-resources</phase>
+                    <goals>
+                        <goal>exec</goal>
+                    </goals>
+                    <configuration>
+                        <skip>${skip.npm}</skip>
+                        <executable>npm</executable>
+                        <workingDirectory>${project.basedir}/front</workingDirectory>
+                        <arguments>
+                            <argument>run</argument>
+                            <argument>build</argument>
+                        </arguments>
+                    </configuration>
+                </execution>
+            </executions>
+        </plugin>
       <!-- krema runs a bare `mvn package` here without -am, so a sibling core jar would not exist yet.
            Compiling core's sources into this module keeps `krema build` self-sufficient. -->
       <plugin>
