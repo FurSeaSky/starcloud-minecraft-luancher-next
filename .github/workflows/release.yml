@@ -30,16 +30,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+          cache: maven
 
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-
+      # krema invokes a bare `mvn` from PATH, and it runs with -DskipTests.
       - name: Verify core
-        run: ./gradlew :core:test
+        run: mvn -B -pl core test
 
       - name: Install Krema CLI
         run: npm install -g @krema-build/krema

@@ -31,6 +31,7 @@ import java.util.function.Predicate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -453,6 +454,7 @@ class MicrosoftAuthTest {
   }
 
   @Test
+  @Tag("hitl")
   @DisplayName("HITL: real device code login (authorize manually in a browser)")
   void hitlRealLogin() throws Exception {
     String clientId = System.getProperty("hitl.clientId");

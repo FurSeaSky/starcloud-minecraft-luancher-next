@@ -102,21 +102,21 @@ android ──► core ◄── web/back
 
 | 层 | 技术 |
 | --- | --- |
-| 构建 | Gradle (Kotlin DSL) + Wrapper（`core`）/ Maven（`web/back`） |
-| 语言 | Java 21（`core`）/ Java 25（`web/back`）/ TypeScript（`web/front`） |
+| 构建 | Maven（根聚合 pom：`core` 与 `web` 两个模块） |
+| 语言 | Java 25（`core`、`web/back`）/ TypeScript（`web/front`） |
 | 桌面壳 | Krema（系统 WebView + Java，不打包 Chromium） |
 | 桌面 UI | Vue 3 + Vite |
 | 安卓 UI | Kotlin + Android SDK（规划中） |
 | JSON | Gson（`core`）/ Jackson（Krema IPC） |
 | 测试 | JUnit 5（`core`） |
+| 格式 | Spotless + google-java-format |
 | 打包 | `krema build` 产出可 `java -jar` 独立运行的单文件 jar |
 
 ### 版本要求
 
-- JDK 21（`core` 的 Gradle 构建）。
-- JDK 25（`web/back`；Krema 的 FFM 依赖强制要求，其 CLI 拒绝其他版本）。
+- JDK 25（全项目；Krema 的 FFM 依赖与 CLI 都只接受 25）。
+- Maven 3.9 及以上（Krema 直接调用 PATH 上的 `mvn`）。
 - Node.js 与 npm（`web/front`）。
-- Gradle wrapper 已锁定，不需要本地安装 Gradle。
 
 ---
 
@@ -124,21 +124,21 @@ android ──► core ◄── web/back
 
 | Layer | Technology |
 | --- | --- |
-| Build | Gradle (Kotlin DSL) + Wrapper (`core`) / Maven (`web/back`) |
-| Language | Java 21 (`core`) / Java 25 (`web/back`) / TypeScript (`web/front`) |
+| Build | Maven (root aggregator pom with `core` and `web` modules) |
+| Language | Java 25 (`core`, `web/back`) / TypeScript (`web/front`) |
 | Desktop shell | Krema (system WebView + Java, no bundled Chromium) |
 | Desktop UI | Vue 3 + Vite |
 | Android UI | Kotlin + Android SDK (planned) |
 | JSON | Gson (`core`) / Jackson (Krema IPC) |
 | Testing | JUnit 5 (`core`) |
+| Formatting | Spotless + google-java-format |
 | Packaging | `krema build` produces a single-file jar runnable with `java -jar` |
 
 ### Version Requirements
 
-- JDK 21 (Gradle build of `core`).
-- JDK 25 (`web/back`; required by Krema's FFM dependency, and its CLI refuses any other version).
+- JDK 25 (whole project; both Krema's FFM binding and its CLI accept 25 only).
+- Maven 3.9 or newer (Krema invokes `mvn` from `PATH`).
 - Node.js and npm (`web/front`).
-- Gradle wrapper is pinned; no local Gradle installation needed.
 
 ---
 
@@ -147,7 +147,7 @@ android ──► core ◄── web/back
 ### 构建
 
 ```bash
-./gradlew build
+mvn package
 ```
 
 ### 运行桌面端（开发模式）
@@ -165,8 +165,11 @@ cd .. && krema dev
 ### 运行测试
 
 ```bash
-./gradlew test
+mvn test
 ```
+
+`MicrosoftAuthTest` 里的真实设备码登录测试标记为 `hitl`，默认被 surefire 排除；
+需要人工验证时用 `mvn test -Dgroups=hitl`。
 
 ### 构建桌面端
 
@@ -190,7 +193,7 @@ java --enable-native-access=ALL-UNNAMED -jar web/target/starcloud-web-standalone
 ### Build
 
 ```bash
-./gradlew build
+mvn package
 ```
 
 ### Run Desktop (Development)
@@ -208,8 +211,11 @@ cd .. && krema dev
 ### Run Tests
 
 ```bash
-./gradlew test
+mvn test
 ```
+
+The real device-code login in `MicrosoftAuthTest` is tagged `hitl` and excluded by
+surefire by default; run `mvn test -Dgroups=hitl` to drive it manually.
 
 ### Build Desktop
 
@@ -244,7 +250,7 @@ Desktop shell zones, design tokens, color and component constraints are document
 
 ## 状态
 
-- [x] Gradle 多模块骨架
+- [x] Maven 多模块骨架
 - [x] `core` 零平台依赖约束
 - [x] Krema 桌面壳可运行（`krema dev` 窗口 + `krema build` 单文件 jar）
 - [x] 端到端 IPC（同步命令 `app.version`、异步命令 `versions.list`）
@@ -259,7 +265,7 @@ Desktop shell zones, design tokens, color and component constraints are document
 
 ## Status
 
-- [x] Gradle multi-module skeleton
+- [x] Maven multi-module skeleton
 - [x] `core` zero platform dependency constraint
 - [x] Runnable Krema desktop shell (`krema dev` window + `krema build` single-file jar)
 - [x] End-to-end IPC (sync command `app.version`, async command `versions.list`)

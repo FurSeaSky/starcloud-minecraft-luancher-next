@@ -32,7 +32,9 @@ public class VersionCommands {
   public CompletableFuture<List<VersionSummary>> listVersions(VersionListQuery query) {
     String channel = query == null ? null : query.channel();
     return CompletableFuture.supplyAsync(() -> load(channel), worker)
-        .whenComplete((entries, error) -> log.info("versions.list channel={} -> {}", channel, describe(entries, error)));
+        .whenComplete(
+            (entries, error) ->
+                log.info("versions.list channel={} -> {}", channel, describe(entries, error)));
   }
 
   /** Returns the shell's own version string; kept synchronous to prove both call shapes work. */

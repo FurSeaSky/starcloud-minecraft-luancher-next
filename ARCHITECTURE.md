@@ -176,13 +176,13 @@ Never log tokens, passwords, or credentials. Log the failure reason and the URL,
 
 - Every new public API in core must have at least one test.
 - Pure functions (UUID generation, version comparison, hash verification, argument building) must be tested directly, including boundary cases.
-- Tests must not depend on network access, the file system outside `build/`, the current time zone, or a display.
+- Tests must not depend on network access, the file system outside `target/`, the current time zone, or a display.
 - A test that cannot fail is not a test. If a test passes no matter what the implementation does, rewrite it or delete it.
 - Critical paths (credentials/login, download, verification, JVM launch) must cover failure modes, not just the happy path.
 
 - core 中每个新增的 public API 至少有一个测试。
 - 纯函数（UUID 生成、版本比较、哈希校验、参数构建）必须直接测试，包括边界情况。
-- 测试不得依赖网络、`build/` 之外的文件系统、当前时区或显示器。
+- 测试不得依赖网络、`target/` 之外的文件系统、当前时区或显示器。
 - 一个不可能失败的测试不是测试。若测试无论实现如何都通过，要么重写，要么删除。
 - 关键路径（凭据/登录、下载、校验、JVM 启动）必须覆盖失败模式，而不只是 happy path。
 
@@ -190,8 +190,9 @@ Never log tokens, passwords, or credentials. Log the failure reason and the URL,
 
 | Operation / 操作 | Command / 命令 |
 | --- | --- |
-| Build core / 构建 core | `./gradlew build` |
-| Run tests / 运行测试 | `./gradlew test` |
+| Build everything / 构建全部 | `mvn package` |
+| Run tests / 运行测试 | `mvn test` |
+| Format Java / 格式化 Java | `mvn spotless:apply` |
 | Run desktop in dev mode / 开发模式运行桌面端 | `cd web && krema dev` |
 | Build desktop artifact / 构建桌面端产物 | `cd web && krema build` |
 | Run built artifact / 运行构建产物 | `java --enable-native-access=ALL-UNNAMED -jar web/target/starcloud-web-standalone.jar` |
@@ -204,9 +205,13 @@ Krema uses the system WebView (Windows WebView2 / macOS WebKit / Linux WebKitGTK
 
 Krema 使用系统 WebView（Windows WebView2 / macOS WebKit / Linux WebKitGTK），不打包 Chromium，因此不支持交叉构建。
 
-core requires JDK 21. web/back requires JDK 25 — Krema's Project Panama FFM binding refuses any other version. The Gradle wrapper is pinned.
+The whole project targets JDK 25 — Krema's Project Panama FFM binding and its CLI both refuse any other version. A single Maven reactor builds `core` and `web`; `maven.compiler.release` is set once in the root `pom.xml`.
 
-core 要求 JDK 21。web/back 要求 JDK 25——Krema 的 Project Panama FFM 绑定拒绝其他版本。Gradle wrapper 已固定版本。
+全项目统一 JDK 25——Krema 的 Project Panama FFM 绑定与其 CLI 都只接受该版本。`core` 与 `web` 由同一个 Maven reactor 构建，`maven.compiler.release` 只在根 `pom.xml` 声明一次。
+
+`web` compiles `core`'s sources directly instead of consuming a jar: `krema build` runs a bare `mvn package` inside `web`, without `-am`, so a sibling module artifact would not exist yet.
+
+`web` 直接编译 `core` 的源码而不是消费 jar：`krema build` 在 `web` 目录里跑裸 `mvn package`，不带 `-am`，兄弟模块的产物此时还不存在。
 
 Long-running commands must return `CompletableFuture`. Krema dispatches them off the UI thread and resolves the promise when the future completes; a blocking command freezes the window.
 

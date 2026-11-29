@@ -44,5 +44,5 @@
 - [ ] 提交信息符合 `[type](target)-message` 格式 / Commit message follows `[type](target)-message` format
 - [ ] `core` 未引入平台依赖 / `core` has no platform dependencies
 - [ ] 依赖方向未被破坏 / Dependency direction is preserved
-- [ ] 构建通过（`./gradlew build`）/ Build passes (`./gradlew build`)
-- [ ] 测试通过（`./gradlew test`）/ Tests pass (`./gradlew test`)
+- [ ] 构建通过（`mvn package`）/ Build passes (`mvn package`)
+- [ ] 测试通过（`mvn test`）/ Tests pass (`mvn test`)

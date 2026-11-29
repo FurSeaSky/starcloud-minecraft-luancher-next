@@ -126,14 +126,14 @@ Changes in the following areas require a second reviewer:
 
 ## 构建与运行 / Build and Run
 
-所有命令在仓库根目录使用 Gradle wrapper 执行。
+所有命令在仓库根目录使用 Maven 执行。
 
-All commands are run from the repository root with the Gradle wrapper.
+All commands are run from the repository root with Maven.
 
 ### 构建 / Build
 
 ```bash
-./gradlew build
+mvn package
 ```
 
 ### 运行桌面端（开发模式）/ Run Desktop (Development)
@@ -155,24 +155,32 @@ krema dev
 Format code before committing:
 
 ```bash
-
-./gradlew spotlessApply
-
+mvn spotless:apply
 ```
 
-> Spotless 目前只覆盖 Gradle 下的 Java（`core`）。`web/back` 由 Maven 构建，前端由
-> `vue-tsc` 做类型检查，两者都不参与 spotless。
+> Spotless 覆盖 `core` 与 `web/back` 的 Java，`spotless:check` 挂在 `verify` 阶段，
+> 因此用 `mvn verify`（CI 就是这么跑的）来强制校验。前端由 `vue-tsc` 做类型检查，
+> 不参与 spotless。
 >
-> Spotless covers the Java built by Gradle (`core`) only. `web/back` is built by Maven
-> and the frontend is type-checked by `vue-tsc`; neither runs through spotless.
+> Spotless covers the Java in `core` and `web/back`; its check runs in the `verify` phase,
+> so `mvn verify` enforces it (that is what CI runs). The frontend is type-checked by
+> `vue-tsc` and stays out of spotless.
 
 全部测试：
 
 All tests:
 
 ```bash
-./gradlew test
+mvn test
+```
 
+`hitl` 组的测试（真实微软设备码登录）默认被 surefire 排除，需要人工验证时：
+
+Tests in the `hitl` group (a real Microsoft device-code login) are excluded by surefire
+by default. To drive them manually:
+
+```bash
+mvn test -Dgroups=hitl
 ```
 
 单模块测试：
@@ -180,7 +188,7 @@ All tests:
 Single module:
 
 ```bash
-./gradlew :core:test
+mvn -pl core test
 ```
 
 单个测试类：
@@ -188,7 +196,7 @@ Single module:
 Single test class:
 
 ```bash
-./gradlew :core:test --tests "cn.starcloud.core.auth.auths.OfflineAuthTest"
+mvn -pl core test -Dtest=OfflineAuthTest
 ```
 
 ### 打包 / Package
@@ -211,16 +219,17 @@ java --enable-native-access=ALL-UNNAMED -jar web/target/starcloud-web-standalone
 
 ### 说明 / Notes
 
-- `core` 构建需要 JDK 21，`web/back` 需要 JDK 25（Krema 强制）。Gradle wrapper 已锁定版本，
-  升级前请先更新本文档。
-- `core` builds with JDK 21; `web/back` requires JDK 25 (enforced by Krema). The Gradle
-  wrapper is pinned; update this document before upgrading it.
+- 全项目统一 JDK 25：Krema 的 FFM 绑定与 CLI 都只接受 25。`maven.compiler.release`
+  统一在根 `pom.xml` 里，升级前请先更新本文档。
+- The whole project targets JDK 25: both Krema's FFM binding and its CLI accept 25 only.
+  `maven.compiler.release` lives in the root `pom.xml`; update this document before
+  upgrading it.
 - Krema 使用系统 WebView，不支持交叉打包。Windows 产物必须在 Windows 上构建，或在 CI 的
   Windows runner 上构建。
 - Krema uses the system WebView and cannot cross-build. Windows artifacts must be built on
   Windows, or in CI on a Windows runner.
-- `build/` 下的构建产物不纳入 git 跟踪。
-- Build outputs under `build/` are not tracked by git.
+- `target/` 下的构建产物不纳入 git 跟踪。
+- Build outputs under `target/` are not tracked by git.
 
 ---
 
@@ -241,15 +250,15 @@ java --enable-native-access=ALL-UNNAMED -jar web/target/starcloud-web-standalone
 ### 独立性 / Independence
 
 - 测试不得依赖网络。
-- 测试不得依赖 `build/` 之外的文件系统。
+- 测试不得依赖 `target/` 之外的文件系统。
 - 测试不得依赖当前时区。
-- 测试不得依赖显示器。UI 测试放在 `ui`，必须能在无显示环境下运行（`ui` 的样例渲染走离屏路径）。
+- 测试不得依赖显示器。桌面端界面由 `vue-tsc` 与浏览器端测试覆盖，不得要求 X11/Wayland。
 
 - Tests must not depend on network access.
-- Tests must not depend on the file system outside `build/`.
+- Tests must not depend on the file system outside `target/`.
 - Tests must not depend on the current time zone.
-- Tests must not require a display. UI tests live in `ui` and must run headless
-  (the gallery renders off-screen, so no X11/Wayland is needed).
+- Tests must not require a display. Desktop UI coverage lives in `vue-tsc` and
+  browser-side tests; neither may require X11/Wayland.
 
 ### 有效性 / Effectiveness
 

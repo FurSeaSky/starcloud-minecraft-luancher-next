@@ -4,18 +4,15 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
-  <groupId>cn.starcloud</groupId>
-  <artifactId>starcloud-web</artifactId>
-  <version>0.1.0</version>
-  <packaging>jar</packaging>
+  <parent>
+    <groupId>cn.starcloud</groupId>
+    <artifactId>starcloud-launcher</artifactId>
+    <version>0.1.0</version>
+  </parent>
 
-  <properties>
-    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <maven.compiler.release>25</maven.compiler.release>
-    <krema.version>0.3.2</krema.version>
-    <gson.version>2.11.0</gson.version>
-    <slf4j.version>2.0.16</slf4j.version>
-  </properties>
+  <artifactId>starcloud-web</artifactId>
+  <packaging>jar</packaging>
+  <name>Starcloud Desktop</name>
 
   <dependencies>
     <dependency>
@@ -44,7 +41,8 @@
     <sourceDirectory>back/src-java</sourceDirectory>
     <finalName>starcloud-web</finalName>
     <plugins>
-      <!-- core is a Gradle module; compiling its sources here keeps it untouched and unbuilt by Maven. -->
+      <!-- krema runs a bare `mvn package` here without -am, so a sibling core jar would not exist yet.
+           Compiling core's sources into this module keeps `krema build` self-sufficient. -->
       <plugin>
         <groupId>org.codehaus.mojo</groupId>
         <artifactId>build-helper-maven-plugin</artifactId>
@@ -67,11 +65,6 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-compiler-plugin</artifactId>
-        <version>3.13.0</version>
-        <configuration>
-          <release>25</release>
-          <parameters>true</parameters>
-        </configuration>
       </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
@@ -155,6 +148,19 @@
             <phase>package</phase>
             <goals>
               <goal>single</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>com.diffplug.spotless</groupId>
+        <artifactId>spotless-maven-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>spotless-check</id>
+            <phase>verify</phase>
+            <goals>
+              <goal>check</goal>
             </goals>
           </execution>
         </executions>
