@@ -16,3 +16,9 @@ local.properties
 *.local
 *.log
 logs/
+__pycache__/
+.tools/ramps.json
+.scratch/
+.npmcache/
+node_modules/
+target/
