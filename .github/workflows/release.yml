@@ -25,35 +25,48 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Krema's CLI refuses any JDK other than 25.
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Package
-        run: ./gradlew packageApp
+      - name: Verify core
+        run: ./gradlew :core:test
 
-      - name: Archive (Linux)
+      - name: Install Krema CLI
+        run: npm install -g @krema-build/krema
+
+      # krema runs `npm run build` in web/, which forwards into front/.
+      - name: Install frontend dependencies
+        working-directory: web/front
+        run: npm ci
+
+      - name: Build desktop shell
+        working-directory: web
+        run: krema build
+
+      - name: Archive jar (Linux)
         if: matrix.os == 'ubuntu-latest'
         run: |
-          cd desktop/build/dist
-          tar -czf Starcloud-${{ matrix.platform }}.tar.gz Starcloud
+          cp web/target/starcloud-web-standalone.jar Starcloud-${{ matrix.platform }}.jar
 
-      - name: Archive (Windows)
+      - name: Archive jar (Windows)
         if: matrix.os == 'windows-latest'
         run: |
-          cd desktop/build/dist
-          Compress-Archive -Path Starcloud -DestinationPath Starcloud-${{ matrix.platform }}.zip
+          Copy-Item web/target/starcloud-web-standalone.jar Starcloud-${{ matrix.platform }}.jar
 
       - name: Upload artifact
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.dry-run == false }}
         uses: actions/upload-artifact@v4
         with:
           name: Starcloud-${{ matrix.platform }}
-          path: |
-            desktop/build/dist/Starcloud-${{ matrix.platform }}.tar.gz
-            desktop/build/dist/Starcloud-${{ matrix.platform }}.zip
-          if-no-files-found: ignore
+          path: Starcloud-${{ matrix.platform }}.jar
+          if-no-files-found: error
