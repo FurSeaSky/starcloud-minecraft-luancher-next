@@ -1,0 +1,24 @@
+[package]
+name = "starcloud-web"
+version = "0.1.0"
+identifier = "cn.starcloud.launcher"
+description = "Starcloud Launcher desktop shell"
+
+[window]
+title = "Starcloud"
+width = 1280
+height = 800
+min_width = 960
+min_height = 640
+resizable = true
+
+[build]
+frontend_command = "npm run build"
+frontend_dev_command = "npm run dev"
+frontend_dev_url = "http://localhost:5173"
+out_dir = "front/dist"
+java_source_dir = "back/src-java"
+main_class = "cn.starcloud.web.Main"
+
+[permissions]
+allow = ["log:write"]

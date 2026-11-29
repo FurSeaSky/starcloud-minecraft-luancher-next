@@ -1,0 +1,9 @@
+{
+  "name": "starcloud-web",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "build": "npm --prefix front run build",
+    "dev": "npm --prefix front run dev"
+  }
+}
