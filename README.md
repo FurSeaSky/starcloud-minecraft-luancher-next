@@ -25,7 +25,7 @@ A cross-platform Minecraft launcher, rebuilt with a clean architecture. This rep
 ### 重构目标
 
 - 将平台无关的核心逻辑（认证、下载、校验、版本管理、启动参数构建）收敛到单一 `core` 模块，消除现有实现中平台层与核心层的隐性耦合。
-- 桌面端使用 JavaFX 统一 Windows / Linux 的 UI 与品牌视觉。
+- 桌面端使用 Vue 3 + Krema 统一 Windows / Linux 的 UI 与品牌视觉：WebView 渲染界面，Java 承载业务逻辑并通过 IPC 暴露命令。
 - 安卓端使用 Kotlin 原生 UI，共享同一 `core`。
 - 保留产品原有能力：微软设备码登录、离线登录、第三方登录（authlib-injector / Yggdrasil）、下载与校验、版本管理、启动。
 - 在认证链路上改进旧实现的"令牌不落盘、每次重登"策略，改为"令牌持久化 + 静默刷新"，减少用户重复登录。
@@ -43,7 +43,7 @@ This repository is the Java refactor line of Starcloud Minecraft Launcher, devel
 ### Refactor Goals
 
 - Consolidate platform-independent core logic (auth, download, verification, version management, launch argument building) into a single `core` module, removing implicit coupling between platform and core layers in the existing implementation.
-- Unify Windows / Linux UI and brand visual with JavaFX on desktop.
+- Unify Windows / Linux UI and brand visual with Vue 3 + Krema: a WebView renders the interface, Java carries the business logic and exposes it to the frontend over IPC.
 - Use Kotlin native UI on Android, sharing the same `core`.
 - Preserve existing product capabilities: Microsoft device code login, offline login, third-party login (authlib-injector / Yggdrasil), download and verification, version management, launch.
 - Improve the authentication strategy from "tokens in memory only, re-login every session" to "persisted tokens + silent refresh", reducing repeated logins for users.
@@ -57,20 +57,21 @@ Historical implementations in the existing repository (Rust + Tauri, Uno cross-p
 ## 架构
 
 ```text
-android ──► core ◄── desktop
+android ──► core ◄── web/back
 ```
 
 | 模块 | 职责 |
 | --- | --- |
 | `core` | 平台无关的核心逻辑：认证、下载、校验、版本管理、启动参数构建 |
-| `desktop` | 桌面端 UI 与平台集成，基于 JavaFX |
+| `web/back` | 桌面端壳层：Krema 窗口、IPC 命令，把 `core` 的能力暴露给前端 |
+| `web/front` | 桌面端界面：Vue 3 + Vite，通过 `window.krema.invoke` 调用后端命令 |
 | `android` | 安卓端 UI 与平台集成，基于 Kotlin（尚未纳入构建） |
 
 ### 依赖规则
 
 - `core` 零平台依赖，不得引用 `javafx.*`、`android.*`、`java.awt.*` 或任何操作系统特定 API。
-- `desktop` 与 `android` 只依赖 `core`，互不依赖。
-- 没有任何模块依赖 `desktop` 或 `android`。
+- `web/back` 与 `android` 只依赖 `core`，互不依赖。
+- 没有任何模块依赖 `web/back` 或 `android`。
 - 规则由 CI 检查，违反即阻断合并。
 
 ---
@@ -78,20 +79,21 @@ android ──► core ◄── desktop
 ## Architecture
 
 ```text
-android ──► core ◄── desktop
+android ──► core ◄── web/back
 ```
 
 | Module | Responsibility |
 | --- | --- |
 | `core` | Platform-independent core logic: auth, download, verification, version management, launch argument building |
-| `desktop` | Desktop UI and platform integration, built on JavaFX |
+| `web/back` | Desktop shell: Krema window and IPC commands exposing `core` to the frontend |
+| `web/front` | Desktop UI: Vue 3 + Vite, calling backend commands through `window.krema.invoke` |
 | `android` | Android UI and platform integration, built on Kotlin (not yet in the build) |
 
 ### Dependency Rules
 
 - `core` has zero platform dependencies. It must not reference `javafx.*`, `android.*`, `java.awt.*`, or any OS-specific API.
-- `desktop` and `android` depend only on `core` and not on each other.
-- Nothing depends on `desktop` or `android`.
+- `web/back` and `android` depend only on `core` and not on each other.
+- Nothing depends on `web/back` or `android`.
 - These rules are enforced in CI. Violations block merging.
 
 ---
@@ -100,17 +102,20 @@ android ──► core ◄── desktop
 
 | 层 | 技术 |
 | --- | --- |
-| 构建 | Gradle (Kotlin DSL) + Wrapper |
-| 语言 | Java 21 |
-| 桌面 UI | JavaFX 21 |
+| 构建 | Gradle (Kotlin DSL) + Wrapper（`core`）/ Maven（`web/back`） |
+| 语言 | Java 21（`core`）/ Java 25（`web/back`）/ TypeScript（`web/front`） |
+| 桌面壳 | Krema（系统 WebView + Java，不打包 Chromium） |
+| 桌面 UI | Vue 3 + Vite |
 | 安卓 UI | Kotlin + Android SDK（规划中） |
-| JSON | Gson |
-| 测试 | JUnit 5（仅 `core`） |
-| 打包 | `jlink` + `jpackage` |
+| JSON | Gson（`core`）/ Jackson（Krema IPC） |
+| 测试 | JUnit 5（`core`） |
+| 打包 | `krema build` 产出可 `java -jar` 独立运行的单文件 jar |
 
 ### 版本要求
 
-- JDK 21（构建与运行所需）。
+- JDK 21（`core` 的 Gradle 构建）。
+- JDK 25（`web/back`；Krema 的 FFM 依赖强制要求，其 CLI 拒绝其他版本）。
+- Node.js 与 npm（`web/front`）。
 - Gradle wrapper 已锁定，不需要本地安装 Gradle。
 
 ---
@@ -119,17 +124,20 @@ android ──► core ◄── desktop
 
 | Layer | Technology |
 | --- | --- |
-| Build | Gradle (Kotlin DSL) + Wrapper |
-| Language | Java 21 |
-| Desktop UI | JavaFX 21 |
+| Build | Gradle (Kotlin DSL) + Wrapper (`core`) / Maven (`web/back`) |
+| Language | Java 21 (`core`) / Java 25 (`web/back`) / TypeScript (`web/front`) |
+| Desktop shell | Krema (system WebView + Java, no bundled Chromium) |
+| Desktop UI | Vue 3 + Vite |
 | Android UI | Kotlin + Android SDK (planned) |
-| JSON | Gson |
-| Testing | JUnit 5 (`core` only) |
-| Packaging | `jlink` + `jpackage` |
+| JSON | Gson (`core`) / Jackson (Krema IPC) |
+| Testing | JUnit 5 (`core`) |
+| Packaging | `krema build` produces a single-file jar runnable with `java -jar` |
 
 ### Version Requirements
 
-- JDK 21 (required for build and run).
+- JDK 21 (Gradle build of `core`).
+- JDK 25 (`web/back`; required by Krema's FFM dependency, and its CLI refuses any other version).
+- Node.js and npm (`web/front`).
 - Gradle wrapper is pinned; no local Gradle installation needed.
 
 ---
@@ -142,11 +150,17 @@ android ──► core ◄── desktop
 ./gradlew build
 ```
 
-### 运行桌面端
+### 运行桌面端（开发模式）
+
+需要 JDK 25、Maven 与 Krema CLI：
 
 ```bash
-./gradlew :desktop:run
+npm install -g @krema-build/krema
+cd web && npm install && cd front && npm install
+cd .. && krema dev
 ```
+
+`krema dev` 会启动 Vite 开发服务器、编译 `back/src-java` 并打开原生窗口。
 
 ### 运行测试
 
@@ -154,19 +168,20 @@ android ──► core ◄── desktop
 ./gradlew test
 ```
 
-### 打包当前平台
+### 构建桌面端
 
 ```bash
-./gradlew packageApp
+cd web && krema build
 ```
 
-产物位于 `desktop/build/dist/Starcloud/`，运行方式：
+产物 `web/target/starcloud-web-standalone.jar` 为自包含单文件 jar：
 
 ```bash
-./desktop/build/dist/Starcloud/bin/Starcloud
+java --enable-native-access=ALL-UNNAMED -jar web/target/starcloud-web-standalone.jar
 ```
 
-> `jpackage` 不支持交叉打包。Windows 产物必须在 Windows 上构建，或在 CI 的 Windows runner 上构建。
+> Krema 使用系统 WebView（Windows WebView2 / macOS WebKit / Linux WebKitGTK），
+> 不打包 Chromium。应用只能在目标平台上构建运行，不支持交叉打包。
 
 ---
 
@@ -178,11 +193,17 @@ android ──► core ◄── desktop
 ./gradlew build
 ```
 
-### Run Desktop
+### Run Desktop (Development)
+
+Requires JDK 25, Maven, and the Krema CLI:
 
 ```bash
-./gradlew :desktop:run
+npm install -g @krema-build/krema
+cd web && npm install && cd front && npm install
+cd .. && krema dev
 ```
+
+`krema dev` starts the Vite dev server, compiles `back/src-java`, and opens a native window.
 
 ### Run Tests
 
@@ -190,31 +211,34 @@ android ──► core ◄── desktop
 ./gradlew test
 ```
 
-### Package for Current Platform
+### Build Desktop
 
 ```bash
-./gradlew packageApp
+cd web && krema build
 ```
 
-Output is written to `desktop/build/dist/Starcloud/`. Run it with:
+The artifact `web/target/starcloud-web-standalone.jar` is a self-contained single-file jar:
 
 ```bash
-./desktop/build/dist/Starcloud/bin/Starcloud
+java --enable-native-access=ALL-UNNAMED -jar web/target/starcloud-web-standalone.jar
 ```
 
-> `jpackage` cannot cross-build. Windows artifacts must be built on Windows, or in CI on a Windows runner.
+> Krema uses the system WebView (Windows WebView2 / macOS WebKit / Linux WebKitGTK) and
+> does not bundle Chromium. Artifacts can only be built and run on the target platform.
 
 ---
 
 ## 开发规范
 
 提交信息格式、PR 规范、架构规则、测试规则、评审规则、AI 生成代码限制，均见 `CONTRIBUTING.md`。
+桌面端界面的分区、设计令牌、配色与组件约束见 `docs/ui-design.md`（界面的产品化实现尚未开始）。
 
 ---
 
 ## Contributing
 
 Commit message format, PR rules, architecture rules, testing rules, review rules, and AI-generated code restrictions are documented in `CONTRIBUTING.md`.
+Desktop shell zones, design tokens, color and component constraints are documented in `docs/ui-design.md` (the productized UI has not been implemented yet).
 
 ---
 
@@ -222,8 +246,9 @@ Commit message format, PR rules, architecture rules, testing rules, review rules
 
 - [x] Gradle 多模块骨架
 - [x] `core` 零平台依赖约束
-- [x] JavaFX 桌面端可运行
-- [x] `jlink` + `jpackage` 打包链路
+- [x] Krema 桌面壳可运行（`krema dev` 窗口 + `krema build` 单文件 jar）
+- [x] 端到端 IPC（同步命令 `app.version`、异步命令 `versions.list`）
+- [ ] 桌面界面（当前仅为技术验证页，未实现产品界面）
 - [ ] 认证链路（离线 UUID、Microsoft 登录、第三方登录）
 - [ ] 下载与校验
 - [ ] 版本管理与启动
@@ -236,8 +261,9 @@ Commit message format, PR rules, architecture rules, testing rules, review rules
 
 - [x] Gradle multi-module skeleton
 - [x] `core` zero platform dependency constraint
-- [x] Runnable JavaFX desktop application
-- [x] `jlink` + `jpackage` packaging pipeline
+- [x] Runnable Krema desktop shell (`krema dev` window + `krema build` single-file jar)
+- [x] End-to-end IPC (sync command `app.version`, async command `versions.list`)
+- [ ] Desktop UI (currently a technical verification page, no product UI yet)
 - [ ] Auth pipeline (offline UUID, Microsoft login, third-party login)
 - [ ] Download and verification
 - [ ] Version management and launch

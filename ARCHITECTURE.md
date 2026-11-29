@@ -13,24 +13,26 @@ The goal is not to translate old code, but to build a structure that is understa
 ## 2. Modules and Dependency Direction / 模块与依赖方向
 
 ```
-android ──► core ◄── desktop
+android ──► core ◄── web/back ◄── web/front
 ```
 
 | Module / 模块 | Responsibility / 职责 | Must Not Do / 禁止事项 |
 | --- | --- | --- |
 | core | Platform-independent logic: auth, download, verification, version management, launch argument building | Must not import `javafx.*`, `android.*`, `java.awt.*`; must not depend on any platform module |
-| desktop | JavaFX desktop UI and platform integration | Must not depend on android; must not put business logic in the UI layer |
-| android | Kotlin Android UI and platform integration (not yet in the build) | Must not depend on desktop |
+| web/back | Krema desktop shell: window lifecycle and IPC commands (`@KremaCommand`) exposing core to the frontend | Must not depend on android or web/front; must not put business logic in command classes |
+| web/front | Vue 3 + Vite UI calling backend commands over `window.krema.invoke` | Must not access `core` directly; must not assume a browser environment |
+| android | Kotlin Android UI and platform integration (not yet in the build) | Must not depend on web |
 
 | 模块 | 职责 | 禁止事项 |
 | --- | --- | --- |
 | core | 平台无关逻辑：认证、下载、校验、版本管理、启动参数构建 | 不得 import `javafx.*`、`android.*`、`java.awt.*`；不得依赖任何平台模块 |
-| desktop | JavaFX 桌面 UI 与平台集成 | 不得依赖 android；不得把业务逻辑放进 UI 层 |
-| android | Kotlin Android UI 与平台集成（尚未纳入构建） | 不得依赖 desktop |
+| web/back | Krema 桌面壳：窗口生命周期与 IPC 命令（`@KremaCommand`），把 core 暴露给前端 | 不得依赖 android 或 web/front；不得把业务逻辑写进命令类 |
+| web/front | Vue 3 + Vite 界面，通过 `window.krema.invoke` 调用后端命令 | 不得直接访问 `core`；不得假设自己运行在浏览器里 |
+| android | Kotlin Android UI 与平台集成（尚未纳入构建） | 不得依赖 web |
 
-The dependency direction is `android → core ← desktop`. core does not know who uses it; desktop and android do not know each other exists.
+The dependency direction is `android → core ← web/back ← web/front`. core does not know who uses it; web/back and android do not know each other exists. web/front talks to core only through IPC, never through a direct dependency.
 
-依赖方向为 `android → core ← desktop`。core 不知道谁在使用它；desktop 与 android 互不知晓对方存在。
+依赖方向为 `android → core ← web/back ← web/front`。core 不知道谁在使用它；web/back 与 android 互不知晓对方存在。web/front 只能通过 IPC 访问 core，不能有直接依赖。
 
 This rule is enforced by `ArchitectureTest` (ArchUnit) in CI. Violations block merging. It is a physical constraint, not a suggestion.
 
@@ -142,9 +144,9 @@ public enum AuthFailureReason {
 }
 ```
 
-core returns a reason code. desktop and android translate the reason code into user-facing text. core has zero i18n dependency.
+core returns a reason code. web/front and android translate the reason code into user-facing text. core has zero i18n dependency.
 
-core 返回原因码，desktop 与 android 负责把原因码翻译成用户可见文案。core 零 i18n 依赖。
+core 返回原因码，web/front 与 android 负责把原因码翻译成用户可见文案。core 零 i18n 依赖。
 
 ### 5.5 DefaultAuthHandle Is the Generic Implementation / DefaultAuthHandle 是通用实现
 
@@ -158,13 +160,13 @@ core 返回原因码，desktop 与 android 负责把原因码翻译成用户可�
 
 ## 6. Logging / 日志
 
-core uses the SLF4J API. desktop and android provide the implementation (Logback on desktop). core does not bind to any logging implementation.
+core uses the SLF4J API. web/back and android provide the implementation (slf4j-simple on desktop). core does not bind to any logging implementation.
 
-core 使用 SLF4J API。desktop 与 android 提供实现（桌面端用 Logback）。core 不绑定任何日志实现。
+core 使用 SLF4J API。web/back 与 android 提供实现（桌面端用 slf4j-simple）。core 不绑定任何日志实现。
 
-Log messages are in English. The readers of logs are developers, not users. User-facing text is handled by desktop and android through `AuthFailureReason`.
+Log messages are in English. The readers of logs are developers, not users. User-facing text is handled by web/front and android through `AuthFailureReason`.
 
-日志消息用英文。日志的读者是开发者，不是用户。用户可见文案由 desktop / android 依据 `AuthFailureReason` 处理。
+日志消息用英文。日志的读者是开发者，不是用户。用户可见文案由 web/front / android 依据 `AuthFailureReason` 处理。
 
 Never log tokens, passwords, or credentials. Log the failure reason and the URL, not the secret.
 
@@ -188,42 +190,51 @@ Never log tokens, passwords, or credentials. Log the failure reason and the URL,
 
 | Operation / 操作 | Command / 命令 |
 | --- | --- |
-| Build / 构建 | `./gradlew build` |
-| Run desktop / 运行桌面端 | `./gradlew :desktop:run` |
+| Build core / 构建 core | `./gradlew build` |
 | Run tests / 运行测试 | `./gradlew test` |
-| Package for current platform / 打包当前平台 | `./gradlew packageApp` |
+| Run desktop in dev mode / 开发模式运行桌面端 | `cd web && krema dev` |
+| Build desktop artifact / 构建桌面端产物 | `cd web && krema build` |
+| Run built artifact / 运行构建产物 | `java --enable-native-access=ALL-UNNAMED -jar web/target/starcloud-web-standalone.jar` |
 
-`jpackage` cannot cross-build. Windows artifacts must be built on Windows, or in CI on a Windows runner.
+Krema loads the frontend from `web/front/dist` at build time and serves it from the jar's `assets/` directory at runtime, so a production build never touches the filesystem.
 
-`jpackage` 不能交叉构建。Windows 产物必须在 Windows 上构建，或在 CI 的 Windows runner 上构建。
+Krema 在构建时从 `web/front/dist` 取出前端，运行时由 jar 内的 `assets/` 目录提供，生产构建不依赖文件系统。
 
-core requires JDK 21. The Gradle wrapper is pinned.
+Krema uses the system WebView (Windows WebView2 / macOS WebKit / Linux WebKitGTK) and never bundles Chromium, so artifacts cannot be cross-built.
 
-core 要求 JDK 21。Gradle wrapper 已固定版本。
+Krema 使用系统 WebView（Windows WebView2 / macOS WebKit / Linux WebKitGTK），不打包 Chromium，因此不支持交叉构建。
+
+core requires JDK 21. web/back requires JDK 25 — Krema's Project Panama FFM binding refuses any other version. The Gradle wrapper is pinned.
+
+core 要求 JDK 21。web/back 要求 JDK 25——Krema 的 Project Panama FFM 绑定拒绝其他版本。Gradle wrapper 已固定版本。
+
+Long-running commands must return `CompletableFuture`. Krema dispatches them off the UI thread and resolves the promise when the future completes; a blocking command freezes the window.
+
+耗时命令必须返回 `CompletableFuture`。Krema 会在 UI 线程之外派发，并在 future 完成时兑现 promise；阻塞式命令会冻住窗口。
 
 ## 9. Forbidden Practices / 禁止行为
 
 - Do not import `javafx.*`, `android.*`, `java.awt.*` in core.
-- Do not let desktop and android depend on each other.
+- Do not let web/back and android depend on each other.
 - Do not put business logic in LauncherCore.
 - Do not use `Map<String, String>` to represent nested structures. Use named `record`s.
 - Do not name interfaces with `Intf` or implementations with `Impl`.
 - Do not start field names with uppercase.
 - Do not use `System.out.println`. Use SLF4J.
 - Do not log tokens, passwords, or credentials.
-- Do not perform blocking operations on the JavaFX Application Thread.
+- Do not perform blocking work inside an `@KremaCommand` method. Return a `CompletableFuture`.
 - Do not commit code with placeholder comments such as `TODO: implement`.
 - Do not introduce third-party dependencies without human review and justification in the commit message.
 
 - 在 core 中 import `javafx.*`、`android.*`、`java.awt.*`。
-- 让 desktop 与 android 互相依赖。
+- 让 web/back 与 android 互相依赖。
 - 在 LauncherCore 中放业务逻辑。
 - 用 `Map<String, String>` 表示嵌套结构——用命名的 `record`。
 - 用 `Intf` 命名接口，或用 `Impl` 命名实现。
 - 字段名以大写字母开头。
 - 使用 `System.out.println`——用 SLF4J。
 - 打日志记录 token、密码或凭据。
-- 在 JavaFX Application Thread 上执行阻塞操作。
+- 在 `@KremaCommand` 方法里执行阻塞操作——返回 `CompletableFuture`。
 - 提交带 `TODO: implement` 之类占位注释的代码。
 - 未经人工评审并在提交信息中说明理由，就引入第三方依赖。
 

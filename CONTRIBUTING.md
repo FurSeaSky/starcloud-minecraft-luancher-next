@@ -52,7 +52,7 @@
 | --- | --- | --- |
 | `project`, `repo` | 仓库级变更 | Repository-level changes |
 | `core` | 核心模块 | The core module |
-| `desktop` | 桌面端模块 | The desktop module |
+| `web` | 桌面端模块（`web/back` + `web/front`） | The desktop module (`web/back` + `web/front`) |
 | `android` | 安卓模块（存在时） | The android module (when it exists) |
 | `ci` | 持续集成 | Continuous integration |
 | `docs` | 文档 | Documentation |
@@ -62,10 +62,10 @@
 ```text
 [init](project)-init project
 [feat](core)-add offline uuid generation
-[fix](desktop)-handle missing display on startup
+[fix](web)-handle missing webkitgtk on startup
 [refactor](core)-split auth into device, xbox, minecraft services
 [docs](repo)-add contributing guide
-[build](desktop)-wire jlink and jpackage tasks
+[build](web)-wire krema packaging
 ```
 
 > 一次改动涉及多个目标时，选受影响最大的那个。不要叠加类型。一次提交，一个类型。
@@ -85,18 +85,20 @@ blocked in CI and must not be merged.
 ### 依赖方向 / Dependency Direction
 
 ```
-android ──► core ◄── desktop
+android ──► core ◄── web/back ◄── web/front
 ```
 
-- `desktop` 和 `android` 依赖 `core`。
+- `web/back` 和 `android` 依赖 `core`。
+- `web/front` 只通过 IPC 访问 `web/back`，不直接依赖 `core`。
 - `core` 不依赖任何平台模块。
-- `desktop` 与 `android` 互不依赖。
-- 没有任何模块依赖 `desktop` 或 `android`。
+- `web/back` 与 `android` 互不依赖。
+- 没有任何模块依赖 `web/back` 或 `android`。
 
-- `desktop` and `android` depend on `core`.
+- `web/back` and `android` depend on `core`.
+- `web/front` reaches `web/back` only over IPC and never depends on `core` directly.
 - `core` depends on no platform module.
-- `desktop` and `android` do not depend on each other.
-- Nothing depends on `desktop` or `android`.
+- `web/back` and `android` do not depend on each other.
+- Nothing depends on `web/back` or `android`.
 
 ### `core` 的零平台依赖 / Zero Platform Dependencies in `core`
 
@@ -136,8 +138,14 @@ All commands are run from the repository root with the Gradle wrapper.
 
 ### 运行桌面端（开发模式）/ Run Desktop (Development)
 
+需要 JDK 25、Maven 与 Krema CLI：
+
+Requires JDK 25, Maven, and the Krema CLI:
+
 ```bash
-./gradlew :desktop:run
+npm install -g @krema-build/krema
+cd web/front && npm install && cd ..
+krema dev
 ```
 
 ### 运行测试 / Run Tests
@@ -151,6 +159,12 @@ Format code before committing:
 ./gradlew spotlessApply
 
 ```
+
+> Spotless 目前只覆盖 Gradle 下的 Java（`core`）。`web/back` 由 Maven 构建，前端由
+> `vue-tsc` 做类型检查，两者都不参与 spotless。
+>
+> Spotless covers the Java built by Gradle (`core`) only. `web/back` is built by Maven
+> and the frontend is type-checked by `vue-tsc`; neither runs through spotless.
 
 全部测试：
 
@@ -179,32 +193,32 @@ Single test class:
 
 ### 打包 / Package
 
-为当前平台生成自包含桌面应用：
+构建自包含单文件 jar：
 
-Build a self-contained desktop app image for the current platform:
+Build a self-contained single-file jar:
 
 ```bash
-./gradlew packageApp
+cd web && krema build
 ```
 
-产物位于 `desktop/build/dist/Starcloud/`，运行方式：
+产物为 `web/target/starcloud-web-standalone.jar`，运行方式：
 
-Output is written to `desktop/build/dist/Starcloud/`. Run it with:
+Output is `web/target/starcloud-web-standalone.jar`. Run it with:
 
 ```bash
-./desktop/build/dist/Starcloud/bin/Starcloud
+java --enable-native-access=ALL-UNNAMED -jar web/target/starcloud-web-standalone.jar
 ```
 
 ### 说明 / Notes
 
-- 构建需要 JDK 21。Gradle wrapper 已锁定版本，升级前请先更新本文档。
-- Builds require JDK 21. The Gradle wrapper is pinned; update this document
-  before upgrading it.
-- `jpackage` 不支持交叉打包。`packageApp` 只为当前平台产出。Windows 产物必须在
-  Windows 上构建，或在 CI 的 Windows runner 上构建。
-- `jpackage` cannot cross-build. `packageApp` produces an artifact for the
-  current platform only. Windows artifacts must be built on Windows, or in CI
-  on a Windows runner.
+- `core` 构建需要 JDK 21，`web/back` 需要 JDK 25（Krema 强制）。Gradle wrapper 已锁定版本，
+  升级前请先更新本文档。
+- `core` builds with JDK 21; `web/back` requires JDK 25 (enforced by Krema). The Gradle
+  wrapper is pinned; update this document before upgrading it.
+- Krema 使用系统 WebView，不支持交叉打包。Windows 产物必须在 Windows 上构建，或在 CI 的
+  Windows runner 上构建。
+- Krema uses the system WebView and cannot cross-build. Windows artifacts must be built on
+  Windows, or in CI on a Windows runner.
 - `build/` 下的构建产物不纳入 git 跟踪。
 - Build outputs under `build/` are not tracked by git.
 
@@ -229,13 +243,13 @@ Output is written to `desktop/build/dist/Starcloud/`. Run it with:
 - 测试不得依赖网络。
 - 测试不得依赖 `build/` 之外的文件系统。
 - 测试不得依赖当前时区。
-- 测试不得依赖显示器。JavaFX UI 测试放在 `desktop`，必须显式标记，并尽可能支持无头运行。
+- 测试不得依赖显示器。UI 测试放在 `ui`，必须能在无显示环境下运行（`ui` 的样例渲染走离屏路径）。
 
 - Tests must not depend on network access.
 - Tests must not depend on the file system outside `build/`.
 - Tests must not depend on the current time zone.
-- Tests must not require a display. JavaFX UI tests live in `desktop`, must be
-  explicitly tagged, and must be runnable headless where possible.
+- Tests must not require a display. UI tests live in `ui` and must run headless
+  (the gallery renders off-screen, so no X11/Wayland is needed).
 
 ### 有效性 / Effectiveness
 
@@ -371,7 +385,7 @@ AI is a drafting tool, not an author. The person who commits owns the result.
 使用 `type/short-description`：
 
 - `feat/core-offline-uuid`
-- `fix/desktop-display-error`
+- `fix/ui-display-error`
 - `chore/ci-spotless`
 - `docs/readme-update`
 
@@ -391,7 +405,7 @@ AI is a drafting tool, not an author. The person who commits owns the result.
 Use `type/short-description`:
 
 - `feat/core-offline-uuid`
-- `fix/desktop-display-error`
+- `fix/ui-display-error`
 - `chore/ci-spotless`
 - `docs/readme-update`
 
