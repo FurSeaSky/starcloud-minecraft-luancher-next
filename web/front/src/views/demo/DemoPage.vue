@@ -1,0 +1,150 @@
+<script setup lang="ts">
+import { computed, defineAsyncComponent, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import { DEMO_LIST, DEMO_GROUPS, sectionLoader } from './registry'
+import DemoSwitches from './DemoSwitches.vue'
+import LsState from '@/components/base/LsState.vue'
+import LsText from '@/components/base/LsText.vue'
+import LsBadge from '@/components/base/LsBadge.vue'
+import LsTree from '@/components/data/LsTree.vue'
+import type { LsTreeNode } from '@/components/data/LsTree.vue'
+import './sections/section.css'
+
+/**
+ * DemoPage · 组件演示分页
+ * 左侧目录（自家 LsTree）+ 右侧演示内容；根容器为 LsState 状态容器。
+ */
+const route = useRoute()
+
+const side = ref<'speak' | 'hold'>('speak')
+
+const meta = computed(() => DEMO_LIST.find(m => m.name === route.params.name))
+
+const section = computed(() => {
+  const loader = meta.value ? sectionLoader(meta.value.name) : undefined
+  return loader ? defineAsyncComponent(loader as never) : null
+})
+
+/* 目录树数据：分组 → 组件 */
+const catalog = ref<LsTreeNode[]>(
+  DEMO_GROUPS.map(g => ({
+    key: `group-${g.key}`,
+    label: g.zh,
+    children: DEMO_LIST.filter(m => m.group === g.key).map(m => ({
+      key: m.name,
+      label: `${m.zh} ${m.en}`,
+    })),
+  })),
+)
+</script>
+
+<template>
+  <LsState :side="side" class="demo-page">
+    <DemoSwitches v-model:side="side" />
+
+    <div class="demo-page__layout">
+      <aside class="demo-page__aside">
+        <LsText variant="label">目录</LsText>
+        <LsTree
+          :data="catalog"
+          :selected-key="(route.params.name as string) ?? null"
+          :default-expanded-keys="catalog.map(n => n.key)"
+          @select="(n) => n.key.startsWith('group-') || $router.push(`/demo/${n.key}`)"
+        >
+          <template #item="{ node }">
+            <span class="demo-page__tree-label" :class="{ 'demo-page__tree-label--group': node.key.startsWith('group-') }">
+              {{ node.label }}
+            </span>
+          </template>
+        </LsTree>
+        <RouterLink to="/demo" class="demo-page__back">← 总览</RouterLink>
+      </aside>
+
+      <main class="demo-page__main">
+        <template v-if="meta">
+          <div class="demo-page__head">
+            <LsText variant="h1">{{ meta.zh }}</LsText>
+            <LsBadge variant="ghost">{{ meta.en }}</LsBadge>
+          </div>
+          <component :is="section" v-if="section" />
+        </template>
+        <LsText v-else variant="body">未找到该组件的演示。</LsText>
+      </main>
+    </div>
+  </LsState>
+</template>
+
+<style scoped>
+.demo-page {
+  min-height: 100vh;
+  transition: background .35s ease, color .35s ease;
+}
+
+.demo-page__layout {
+  display: flex;
+  gap: 0;
+  align-items: flex-start;
+  min-height: 100vh;
+}
+
+.demo-page__aside {
+  flex: 0 0 240px;
+  position: sticky;
+  top: 0;
+  max-height: 100vh;
+  overflow-y: auto;
+  padding: 64px 20px 32px;
+  border-right: 1px solid var(--border);
+  box-sizing: border-box;
+  /* 保留滚动能力，隐藏突兀的原生滚动条 */
+  scrollbar-width: none;
+}
+.demo-page__aside::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.demo-page__tree-label { font-size: 13px; }
+.demo-page__tree-label--group {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.demo-page__back {
+  display: inline-block;
+  margin-top: 14px;
+  font-size: 12px;
+}
+
+.demo-page__main {
+  flex: 1;
+  min-width: 0;
+  padding: 56px 44px 80px;
+  max-width: 920px;
+  box-sizing: border-box;
+}
+
+.demo-page__head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+@media (max-width: 860px) {
+  .demo-page__layout { flex-direction: column; }
+  .demo-page__aside {
+    position: static;
+    flex: none;
+    width: 100%;
+    max-height: none;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    padding: 64px 24px 20px;
+  }
+  .demo-page__main { padding: 32px 24px 64px; }
+}
+</style>

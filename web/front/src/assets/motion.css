@@ -1,0 +1,239 @@
+/* ============================================================
+   motion.css · 动效库
+   ============================================================
+
+   用法：
+   1. 引入这个 CSS
+   2. 给元素加对应的 class 或 data 属性
+   3. 引入 motion.js 处理需要 JS 的部分
+
+   所有动效都遵循：
+   - 亮色（默认）：灵动
+   - 暗色（html.dark）：沉重
+   ============================================================ */
+
+/* ============================================================
+   0. 令牌
+   ============================================================ */
+:root {
+  /* 按钮 · 按下 */
+  --motion-press-sink:   40ms;
+  --motion-press-return: 200ms;
+  --motion-press-ease:   cubic-bezier(.4, 0, .2, 1);
+
+  /* 进度条 · 推进 */
+  --motion-prog-move:    300ms;
+  --motion-prog-pause:   60ms;
+
+  /* 色带 · 呼吸 */
+  --motion-breath-dur:   14s;
+
+  /* 主题切换 */
+  --motion-switch-fade:  150ms;
+
+  /* 动画曲线 */
+  --motion-ease:         cubic-bezier(.4, 0, .2, 1);
+  --motion-ease-soft:    cubic-bezier(.45, 0, .25, 1);
+}
+
+html.dark {
+  --motion-press-sink:   70ms;
+  --motion-press-return: 280ms;
+
+  --motion-prog-move:    400ms;
+  --motion-prog-pause:   120ms;
+
+  --motion-breath-dur:   9s;
+}
+
+/* ============================================================
+   1. 按钮 · 沉重回弹
+   ============================================================
+   用法：<button class="motion-btn">按我</button>
+   ============================================================ */
+.motion-btn {
+  position: relative;
+  transition:
+    transform var(--motion-press-return) var(--motion-press-ease),
+    box-shadow var(--motion-press-return) ease,
+    background var(--motion-switch-fade) ease,
+    color var(--motion-switch-fade) ease,
+    border-color var(--motion-switch-fade) ease;
+}
+
+.motion-btn:active {
+  transform: translateY(2px) scale(.985);
+  transition: transform var(--motion-press-sink) var(--motion-press-ease);
+}
+
+/* 可选：给按钮加"厚度" */
+.motion-btn--thick {
+  box-shadow: 0 2px 0 rgba(0,0,0,.15);
+}
+.motion-btn--thick:active {
+  box-shadow: 0 0 0 rgba(0,0,0,.15);
+}
+html.dark .motion-btn--thick {
+  box-shadow: 0 3px 0 rgba(0,0,0,.4);
+}
+html.dark .motion-btn--thick:active {
+  box-shadow: 0 1px 0 rgba(0,0,0,.4);
+}
+
+/* ============================================================
+   2. 进度条 · 滞涩
+   ============================================================
+   用法：
+   <div class="motion-progress">
+     <div class="motion-progress__track">
+       <div class="motion-progress__fill" data-progress></div>
+     </div>
+   </div>
+   调用：window.Motion.runProgress(el)
+   ============================================================ */
+.motion-progress__track {
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  position: relative;
+  background: var(--border, #D4CFC7);
+  transition: background var(--motion-switch-fade) ease;
+}
+
+.motion-progress__fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 3px;
+  background: var(--side, #4A5A6A);
+  transition:
+    width var(--motion-prog-move) var(--motion-ease),
+    background var(--motion-switch-fade) ease;
+}
+
+/* ============================================================
+   3. 色带 · 呼吸
+   ============================================================
+   用法：
+   <div class="motion-breath"
+        style="--breath-color-a:#4A5A6A;
+               --breath-color-b:#6E6878;
+               --breath-color-c:#8A6E72;">
+   </div>
+
+   可选：加 data-breath 自动挂载（推荐）
+   ============================================================ */
+.motion-breath {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    90deg,
+    var(--breath-color-a, #4A5A6A) 0%,
+    var(--breath-color-b, #6E6878) 50%,
+    var(--breath-color-c, #8A6E72) 100%
+  );
+  transition: background var(--motion-switch-fade) ease;
+}
+
+/* 呼吸层 */
+.motion-breath::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.2), transparent);
+  animation: motion-breath var(--motion-breath-dur) ease-in-out infinite;
+}
+
+/* 暗流层 */
+.motion-breath::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.12), rgba(255,255,255,0));
+  animation: motion-undercurrent calc(var(--motion-breath-dur) * 2.6) ease-in-out infinite;
+  mix-blend-mode: overlay;
+}
+
+@keyframes motion-breath {
+  0%, 100% { opacity: .15; transform: translateX(-10%); }
+  50%      { opacity: .55; transform: translateX(10%); }
+}
+@keyframes motion-undercurrent {
+  0%, 100% { opacity: 0; transform: translateX(-25%); }
+  40%      { opacity: .3; transform: translateX(0%); }
+  70%      { opacity: .15; transform: translateX(20%); }
+}
+
+/* 暗色：呼吸更紧、更浅，暗流更明显 */
+html.dark .motion-breath::before {
+  animation: motion-breath-dark var(--motion-breath-dur) ease-in-out infinite;
+}
+html.dark .motion-breath::after {
+  animation: motion-undercurrent-dark calc(var(--motion-breath-dur) * 2.6) ease-in-out infinite;
+}
+@keyframes motion-breath-dark {
+  0%, 100% { opacity: .08; transform: translateX(-6%); }
+  50%      { opacity: .3;  transform: translateX(6%); }
+}
+@keyframes motion-undercurrent-dark {
+  0%, 100% { opacity: 0; transform: translateX(-30%); }
+  45%      { opacity: .45; transform: translateX(5%); }
+  75%      { opacity: .2; transform: translateX(25%); }
+}
+
+/* 呼吸重置：切换时让动画从周期起点重新开始 */
+html.motion-breath-reset .motion-breath::before,
+html.motion-breath-reset .motion-breath::after {
+  animation: none !important;
+}
+
+/* ============================================================
+   4. 光尘 · 亮色专属
+   ============================================================
+   用法：
+   <div class="motion-breath">
+     <span class="motion-dust" style="top:40%;left:20%;"></span>
+   </div>
+
+   暗色下自动隐藏。
+   ============================================================ */
+.motion-dust {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(255,255,255,.7);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .6s ease;
+}
+
+html:not(.dark) .motion-dust {
+  animation: motion-dust-float 8s ease-in-out infinite;
+}
+
+html.dark .motion-dust {
+  opacity: 0 !important;
+  animation: none;
+}
+
+@keyframes motion-dust-float {
+  0%   { opacity: 0; transform: translate(0, 0); }
+  20%  { opacity: .8; }
+  80%  { opacity: .4; }
+  100% { opacity: 0; transform: translate(20px, -30px); }
+}
+
+/* ============================================================
+   5. 主题切换 · 直接换
+   ============================================================
+   给需要跟随主题变化的元素加 class="motion-theme-transition"
+   ============================================================ */
+.motion-theme-transition {
+  transition:
+    background var(--motion-switch-fade) ease,
+    color var(--motion-switch-fade) ease,
+    border-color var(--motion-switch-fade) ease,
+    box-shadow var(--motion-switch-fade) ease;
+}
