@@ -5,12 +5,7 @@ const routes: RouteRecordRaw[] = [
     {
         path: '/',
         name: 'home',
-        component: () => import('@/views/HomePage.vue'),
-    },
-    {
-        path: '/:pathMatch(.*)*',
-        name: 'not-found',
-        component: () => import('@/views/HomePage.vue'),
+        component: () => import('@/screens/MainScreen.vue'),
     },
 ]
 
