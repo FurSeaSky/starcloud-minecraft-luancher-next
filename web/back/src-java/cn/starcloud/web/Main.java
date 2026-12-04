@@ -1,6 +1,13 @@
 package cn.starcloud.web;
 
 import build.krema.core.Krema;
+import cn.starcloud.web.command.AppCommands;
+import cn.starcloud.web.command.AuthCommands;
+import cn.starcloud.web.command.DevCommands;
+import cn.starcloud.web.command.DownloadCommands;
+import cn.starcloud.web.command.LaunchCommands;
+import cn.starcloud.web.command.MultiplayerCommands;
+import cn.starcloud.web.command.SettingsCommands;
 import cn.starcloud.web.command.VersionCommands;
 import java.util.Arrays;
 
@@ -26,7 +33,15 @@ public final class Main {
             .version(AppInfo.VERSION)
             .size(WIDTH, HEIGHT)
             .minSize(MIN_WIDTH, MIN_HEIGHT)
-            .commands(new VersionCommands());
+            .commands(
+                new AppCommands(),
+                new VersionCommands(),
+                new AuthCommands(),
+                new LaunchCommands(),
+                new DownloadCommands(),
+                new MultiplayerCommands(),
+                new SettingsCommands(),
+                new DevCommands());
 
     // In production the frontend is served from the packaged assets, so devUrl must stay unset.
     if (isDevMode(args) && devUrl != null) {

@@ -28,7 +28,7 @@ import LsBondBar from '@/components/feedback/LsBondBar.vue'
           <RouterLink
             v-for="meta in DEMO_LIST.filter(m => m.group === group.key)"
             :key="meta.name"
-            :to="`/demo/${meta.name}`"
+            :to="`/developer/demo/${meta.name}`"
             class="demo-index__cell"
           >
             <LsCard :accent="'side'" class="demo-index__card">
@@ -49,18 +49,18 @@ import LsBondBar from '@/components/feedback/LsBondBar.vue'
 
 <style scoped>
 .demo-index {
-  min-height: 100vh;
-  padding: 56px 48px 72px;
+  min-height: 100%;
+  padding: var(--space-section) var(--space-page);
   transition: background .35s ease, color .35s ease;
 }
-.demo-index__inner { max-width: 980px; margin: 0 auto; }
+.demo-index__inner { max-width: var(--page-max); margin: 0 auto; }
 
-.demo-index__group { margin-top: 26px; }
+.demo-index__group { margin-top: var(--space-spacious); }
 
 .demo-index__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: var(--space-regular);
 }
 
 .demo-index__cell { text-decoration: none; border: none; }

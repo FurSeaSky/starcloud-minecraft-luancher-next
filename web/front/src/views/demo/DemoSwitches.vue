@@ -37,30 +37,27 @@ const emit = defineEmits<{ (e: 'update:side', v: 'speak' | 'hold'): void }>()
 
 <style scoped>
 .demo-switches {
-  position: fixed;
-  top: 20px;
-  right: 20px;
-  z-index: 1200;
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: flex-end;
+  gap: var(--space-compact);
+  flex-wrap: wrap;
 }
 
 .demo-switches__row {
   display: flex;
-  gap: 6px;
-  padding: 4px;
+  gap: var(--space-tight);
+  padding: var(--space-tight);
   border-radius: 999px;
   background: var(--card);
   border: 1px solid var(--border);
-  box-shadow: 0 2px 10px var(--shadow);
 }
 
 .demo-switches__theme {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 16px;
+  padding: var(--space-compact) var(--space-comfortable);
   border-radius: 999px;
   background: var(--card);
   border: 1px solid var(--border);
@@ -70,7 +67,6 @@ const emit = defineEmits<{ (e: 'update:side', v: 'speak' | 'hold'): void }>()
   font-family: inherit;
   letter-spacing: .04em;
   cursor: pointer;
-  box-shadow: 0 2px 10px var(--shadow);
   transition: background var(--motion-switch-fade, .15s) ease, border-color .35s ease, color .35s ease;
 }
 .demo-switches__theme:hover { opacity: .9; }

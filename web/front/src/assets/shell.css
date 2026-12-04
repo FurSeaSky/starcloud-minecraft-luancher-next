@@ -1,0 +1,93 @@
+/* ============================================================
+   shell.css · 外壳度量 + 间距/圆角刻度
+   docs/ui-design.md §1 §2 的唯一落点：分区尺寸只允许出现在这里，
+   页面不写裸数值，避免「这个 56 是从哪来的」。
+   根字号 16px 下 3.5rem / 13rem / 1.75rem 即 56 / 208 / 28。
+   ============================================================ */
+:root {
+  /* 分区尺寸 */
+  --shell-topbar-h: 3.5rem;
+  --shell-rail-w: 13rem;
+  --shell-status-h: 1.75rem;
+
+  /* 间距刻度（hairline / tight / compact / regular / comfortable / spacious / section / page） */
+  --space-hairline: 1px;
+  --space-tight: 0.25rem;
+  --space-compact: 0.5rem;
+  --space-regular: 0.75rem;
+  --space-comfortable: 1rem;
+  --space-spacious: 1.5rem;
+  --space-section: 2rem;
+  /* 页面外边距随窗口宽度伸缩，窄窗口不至于把内容压没 */
+  --space-page: clamp(1.5rem, 3.2vw, 3rem);
+
+  /* 圆角刻度 */
+  --radius-extra-small: 4px;
+  --radius-small: 6px;
+  --radius-medium: 10px;
+  --radius-large: 14px;
+  --radius-extra-large: 20px;
+
+  /* 字号刻度：按层级命名而非按数值，调整视觉比例只改这一处 */
+  --text-caption: 11px;
+  --text-meta: 12px;
+  --text-value: 12.5px;
+  --text-body: 13px;
+  --text-row: 13.5px;
+  --text-name: 14px;
+  --text-title: 16px;
+  --text-page: 1.5rem;
+
+  /* 内容排版宽度：正文不超过阅读舒适区，窗口再宽也留白 */
+  --page-max: 76rem;
+  --split-main: 1.6fr;
+  --split-side: 1fr;
+  --split-gap: var(--space-spacious);
+}
+
+/* 外壳占满窗口：浏览器默认的 body 外边距会让四分区整体溢出，这里统一清掉 */
+html,
+body,
+#app {
+  height: 100%;
+}
+body {
+  margin: 0;
+  overflow: hidden;
+}
+
+/* 页面骨架：所有一级目的地共用，页面只管内容不管边距 */
+.page {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: var(--space-section) var(--space-page) var(--space-page);
+}
+
+/* 主/副双栏：窗口变窄时降为单栏，而不是硬挤压 */
+.page-split {
+  display: grid;
+  grid-template-columns: var(--split-main) var(--split-side);
+  gap: var(--split-gap);
+  align-items: start;
+}
+@media (max-width: 1080px) {
+  .page-split { grid-template-columns: 1fr; }
+}
+
+/* 工具栏：筛选 + 操作，一行内按需换行 */
+.page-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-regular);
+  margin-bottom: var(--space-comfortable);
+}
+
+/* 行内元信息 */
+.meta-text {
+  font-size: var(--text-meta);
+  color: var(--muted);
+  transition: color .35s ease;
+}

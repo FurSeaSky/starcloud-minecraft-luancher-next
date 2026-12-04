@@ -40,8 +40,6 @@ const catalog = ref<LsTreeNode[]>(
 
 <template>
   <LsState :side="side" class="demo-page">
-    <DemoSwitches v-model:side="side" />
-
     <div class="demo-page__layout">
       <aside class="demo-page__aside">
         <LsText variant="label">目录</LsText>
@@ -49,7 +47,7 @@ const catalog = ref<LsTreeNode[]>(
           :data="catalog"
           :selected-key="(route.params.name as string) ?? null"
           :default-expanded-keys="catalog.map(n => n.key)"
-          @select="(n) => n.key.startsWith('group-') || $router.push(`/demo/${n.key}`)"
+          @select="(n) => n.key.startsWith('group-') || $router.push(`/developer/demo/${n.key}`)"
         >
           <template #item="{ node }">
             <span class="demo-page__tree-label" :class="{ 'demo-page__tree-label--group': node.key.startsWith('group-') }">
@@ -57,10 +55,11 @@ const catalog = ref<LsTreeNode[]>(
             </span>
           </template>
         </LsTree>
-        <RouterLink to="/demo" class="demo-page__back">← 总览</RouterLink>
+        <RouterLink :to="{ name: 'developer-demo' }" class="demo-page__back">← 总览</RouterLink>
       </aside>
 
       <main class="demo-page__main">
+        <DemoSwitches v-model:side="side" class="demo-page__switches" />
         <template v-if="meta">
           <div class="demo-page__head">
             <LsText variant="h1">{{ meta.zh }}</LsText>
@@ -76,7 +75,7 @@ const catalog = ref<LsTreeNode[]>(
 
 <style scoped>
 .demo-page {
-  min-height: 100vh;
+  min-height: 100%;
   transition: background .35s ease, color .35s ease;
 }
 
@@ -84,16 +83,17 @@ const catalog = ref<LsTreeNode[]>(
   display: flex;
   gap: 0;
   align-items: flex-start;
-  min-height: 100vh;
+  min-height: 100%;
 }
 
 .demo-page__aside {
-  flex: 0 0 240px;
+  flex: 0 0 15rem;
   position: sticky;
   top: 0;
-  max-height: 100vh;
+  align-self: flex-start;
+  max-height: 100%;
   overflow-y: auto;
-  padding: 64px 20px 32px;
+  padding: var(--space-section) var(--space-comfortable) var(--space-section) var(--space-spacious);
   border-right: 1px solid var(--border);
   box-sizing: border-box;
   /* 保留滚动能力，隐藏突兀的原生滚动条 */
@@ -122,10 +122,12 @@ const catalog = ref<LsTreeNode[]>(
 .demo-page__main {
   flex: 1;
   min-width: 0;
-  padding: 56px 44px 80px;
-  max-width: 920px;
+  padding: var(--space-section) var(--space-page) var(--space-page);
+  max-width: var(--page-max);
   box-sizing: border-box;
 }
+
+.demo-page__switches { margin-bottom: var(--space-regular); }
 
 .demo-page__head {
   display: flex;
@@ -143,8 +145,9 @@ const catalog = ref<LsTreeNode[]>(
     max-height: none;
     border-right: none;
     border-bottom: 1px solid var(--border);
-    padding: 64px 24px 20px;
+    max-height: none;
+    padding: var(--space-comfortable) var(--space-spacious);
   }
-  .demo-page__main { padding: 32px 24px 64px; }
+  .demo-page__main { padding: var(--space-comfortable) var(--space-spacious) var(--space-section); }
 }
 </style>
