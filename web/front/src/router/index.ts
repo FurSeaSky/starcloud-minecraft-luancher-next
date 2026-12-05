@@ -9,7 +9,16 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/',
     component: () => import('@/screens/MainScreen.vue'),
-    children: []
+    children: [
+        {
+            path:"/developer",
+            component:()=> import('@/views/DeveloperView.vue'),
+            children: [
+                {path:"/developer/demoIndex",component:()=> import('@/views/demo/DemoIndex.vue')},
+                {path:"/developer/demoPage",component:()=> import('@/views/demo/DemoPage.vue')}
+            ]
+        }
+    ]
   },
   { path: '/:pathMatch(.*)*', redirect: { name: '/' } },
 ]

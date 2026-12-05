@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import SplashScreen from '@/screens/SplashScreen.vue'
+import MainScreen from "@/screens/MainScreen.vue";
 
 /**
  * 应用骨架只做两件事：闪屏遮挡、壳层渲染。
@@ -12,7 +13,7 @@ const showSplash = ref(true)
 <template>
   <SplashScreen v-if="showSplash" @appSplashFinish="showSplash = false" />
   <Transition name="fade">
-    <RouterView v-if="!showSplash" />
+    <MainScreen v-if="!showSplash" />
   </Transition>
 </template>
 
