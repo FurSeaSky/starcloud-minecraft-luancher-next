@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref } from 'vue'
+import type { Component } from 'vue'
 import { useRoute } from 'vue-router'
+import * as components from '@/components'
 import { DEMO_LIST, DEMO_GROUPS, sectionLoader } from './registry'
 import DemoSwitches from './DemoSwitches.vue'
 import LsState from '@/components/base/LsState.vue'
@@ -20,9 +22,25 @@ const side = ref<'speak' | 'hold'>('speak')
 
 const meta = computed(() => DEMO_LIST.find(m => m.name === route.params.name))
 
-const section = computed(() => {
-  const loader = meta.value ? sectionLoader(meta.value.name) : undefined
-  return loader ? defineAsyncComponent(loader as never) : null
+/* 未提供独立 section 文件时，回退为直接渲染对应组件（默认状态） */
+const componentMap = components as unknown as Record<string, Component>
+
+function resolveComponentName(name: string): string {
+  const body = name.replace(/^ls-/, '')
+  const pascal = body
+    .split('-')
+    .map(s => s.charAt(0).toUpperCase() + s.slice(1))
+    .join('')
+  return `Ls${pascal}`
+}
+
+const isGeneric = computed(() => (meta.value ? !sectionLoader(meta.value.name) : false))
+
+const section = computed<Component | null>(() => {
+  if (!meta.value) return null
+  const loader = sectionLoader(meta.value.name)
+  if (loader) return defineAsyncComponent(loader as never)
+  return componentMap[resolveComponentName(meta.value.name)] ?? null
 })
 
 /* 目录树数据：分组 → 组件 */
@@ -65,6 +83,7 @@ const catalog = ref<LsTreeNode[]>(
             <LsText variant="h1">{{ meta.zh }}</LsText>
             <LsBadge variant="ghost">{{ meta.en }}</LsBadge>
           </div>
+          <p v-if="isGeneric" class="demo-page__note">默认状态渲染；需要插槽或事件驱动的组件此处可能显示为空。</p>
           <component :is="section" v-if="section" />
         </template>
         <LsText v-else variant="body">未找到该组件的演示。</LsText>
@@ -134,6 +153,12 @@ const catalog = ref<LsTreeNode[]>(
   align-items: baseline;
   gap: 12px;
   margin-bottom: 8px;
+}
+
+.demo-page__note {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0 0 14px;
 }
 
 @media (max-width: 860px) {
