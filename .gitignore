@@ -18,3 +18,4 @@ __pycache__/
 .npmcache/
 node_modules/
 target/
+/cosmocc/
