@@ -43,7 +43,7 @@ watch(
         <LsCapsuleNav v-model:active="activeNavKey" :items="navbarItems" />
       </nav>
       <div class="main-screen-header-toolbar" id="main-screen-header-toolbar">
-        <LsSwitch v-model="isLight" label="主题" @change="onThemeChange" />
+        <LsSwitch v-model="isLight" @change="onThemeChange" />
       </div>
       <div class="main-screen-header-account" id="main-screen-header-account" />
     </header>

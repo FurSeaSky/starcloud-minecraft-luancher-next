@@ -1,7 +1,6 @@
 package cn.starcloud.web;
 
 import build.krema.core.Krema;
-import java.util.Arrays;
 
 /** Desktop entry point: opens the Krema window and exposes the command surface to the frontend. */
 public final class Main {
@@ -23,7 +22,7 @@ public final class Main {
             .version(AppInfo.VERSION)
             .size(WIDTH, HEIGHT)
             .minSize(MIN_WIDTH, MIN_HEIGHT);
-      app.prodAssets(ASSETS_PATH);
+    app.prodAssets(ASSETS_PATH);
     app.run();
   }
 }
