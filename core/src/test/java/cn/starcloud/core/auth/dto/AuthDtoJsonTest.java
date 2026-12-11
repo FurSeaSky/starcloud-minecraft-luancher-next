@@ -109,7 +109,7 @@ class AuthDtoJsonTest {
   void sessionKeepsEveryComponent() {
     Instant expiresAt = Instant.parse("2026-01-02T03:04:05Z");
 
-    AuthSession session = new AuthSession("Notch", "uuid", "access", "refresh", expiresAt);
+    AuthSession session = new DefaultAuthSession("Notch", "uuid", "access", "refresh", expiresAt);
 
     assertEquals("Notch", session.username());
     assertEquals("uuid", session.uuid());
@@ -120,8 +120,8 @@ class AuthDtoJsonTest {
 
   @Test
   void sessionsWithTheSameComponentsAreEqual() {
-    AuthSession first = new AuthSession("Notch", "uuid", "access", "refresh", Instant.EPOCH);
-    AuthSession second = new AuthSession("Notch", "uuid", "access", "refresh", Instant.EPOCH);
+    AuthSession first = new DefaultAuthSession("Notch", "uuid", "access", "refresh", Instant.EPOCH);
+    AuthSession second = new DefaultAuthSession("Notch", "uuid", "access", "refresh", Instant.EPOCH);
 
     assertEquals(first, second);
     assertEquals(first.hashCode(), second.hashCode());

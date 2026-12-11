@@ -1,13 +1,6 @@
 package cn.starcloud.core.auth.auths;
 
-import cn.starcloud.core.auth.dto.AuthSession;
-import cn.starcloud.core.auth.dto.DeviceCodeJson;
-import cn.starcloud.core.auth.dto.MinecraftProfileJson;
-import cn.starcloud.core.auth.dto.MinecraftTokenJson;
-import cn.starcloud.core.auth.dto.TokenErrorJson;
-import cn.starcloud.core.auth.dto.TokenSuccessJson;
-import cn.starcloud.core.auth.dto.XblTokenJson;
-import cn.starcloud.core.auth.dto.XstsTokenJson;
+import cn.starcloud.core.auth.dto.*;
 import cn.starcloud.core.auth.enums.AuthFailureReason;
 import cn.starcloud.core.auth.exception.AbortFlow;
 import cn.starcloud.core.auth.exception.AuthException;
@@ -212,7 +205,7 @@ public class MicrosoftAuth implements IAuth {
 
       Instant expiresAt = Instant.now().plusSeconds(mcToken.expiresIn());
       AuthSession session =
-          new AuthSession(
+          new DefaultAuthSession(
               profile.name(),
               profile.id(),
               mcToken.accessToken(),
