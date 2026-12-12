@@ -7,8 +7,8 @@ public record YggdrasilAuthSession(
     AuthSession session,
     String clientToken,
     List<YggdrasilTokenJson.AvailableProfile> availableProfiles,
-    YggdrasilTokenJson.AvailableProfile selectedProfile
-) implements AuthSession {
+    YggdrasilTokenJson.AvailableProfile selectedProfile)
+    implements AuthSession {
 
   @Override
   public String username() {

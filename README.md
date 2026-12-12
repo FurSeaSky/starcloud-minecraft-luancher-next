@@ -168,8 +168,21 @@ cd .. && krema dev
 mvn test
 ```
 
-`MicrosoftAuthTest` 里的真实设备码登录测试标记为 `hitl`，默认被 surefire 排除；
-需要人工验证时用 `mvn test -Dgroups=hitl`。
+标记为 `hitl` 的测试要连真实认证服务器并人工操作，默认被 surefire 排除。
+它们同时受 `-Dgroups` 与 `-DexcludedGroups` 约束，所以启用时要把排除项也置空：
+
+```bash
+mvn -pl core test -Dhitl.excluded= -Dgroups=hitl -Dtest=MicrosoftAuthTest
+```
+
+| 测试类 | 覆盖内容 | 需要的输入 |
+| --- | --- | --- |
+| `MicrosoftAuthTest#hitlRealLogin` | 真实设备码登录 | `-Dhitl.clientId=<id>`，`-Dhitl.legacy=false` 走新版端点 |
+| `MicrosoftAuthTest#hitlRefreshAndLogout` | 登录 → 刷新 → 注销 | 同上 |
+| `YggdrasilAuthTest#hitlRealLogin` | 登录 → 刷新 → 注销 | `-Dhitl.yggdrasilServer=<url> -Dhitl.username=<name> -Dhitl.password=<pwd>` |
+
+属性缺省时会提示在终端输入，因此不要重定向标准输入。每个 HITL 测试都有 `main` 方法，
+可以直接在 IDE 里运行，无需 Maven。
 
 ### 构建桌面端
 
@@ -214,8 +227,22 @@ cd .. && krema dev
 mvn test
 ```
 
-The real device-code login in `MicrosoftAuthTest` is tagged `hitl` and excluded by
-surefire by default; run `mvn test -Dgroups=hitl` to drive it manually.
+Tests tagged `hitl` talk to real authentication servers and need a human in the loop,
+so surefire excludes them by default. They are governed by both `-Dgroups` and
+`-DexcludedGroups`, so enabling them means clearing the exclusion too:
+
+```bash
+mvn -pl core test -Dhitl.excluded= -Dgroups=hitl -Dtest=MicrosoftAuthTest
+```
+
+| Test | Covers | Input |
+| --- | --- | --- |
+| `MicrosoftAuthTest#hitlRealLogin` | real device-code login | `-Dhitl.clientId=<id>`, `-Dhitl.legacy=false` for the modern endpoints |
+| `MicrosoftAuthTest#hitlRefreshAndLogout` | login → refresh → logout | same as above |
+| `YggdrasilAuthTest#hitlRealLogin` | login → refresh → logout | `-Dhitl.yggdrasilServer=<url> -Dhitl.username=<name> -Dhitl.password=<pwd>` |
+
+Missing properties are prompted for on the terminal, so do not redirect stdin. Every
+HITL test also has a `main` method, so it can be run from the IDE without Maven.
 
 ### Build Desktop
 

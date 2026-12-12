@@ -174,14 +174,42 @@ All tests:
 mvn test
 ```
 
-`hitl` 组的测试（真实微软设备码登录）默认被 surefire 排除，需要人工验证时：
+`hitl` 组是人在回路（human-in-the-loop）测试：它们连真实的微软 / Yggdrasil
+认证服务器，需要人在浏览器里点授权、在终端里输密码。默认被 surefire 排除。
+排除项写成 `-Dhitl.excluded` 属性，启用时也要置空，否则 `-Dgroups=hitl` 与
+`-DexcludedGroups=hitl` 同时生效，结果是 0 个测试：
 
-Tests in the `hitl` group (a real Microsoft device-code login) are excluded by surefire
-by default. To drive them manually:
+Tests in the `hitl` group are human-in-the-loop: they hit the real Microsoft or
+Yggdrasil servers and need a person to approve in a browser and type a password in the
+terminal. Surefire excludes them by default. The exclusion is the `hitl.excluded`
+property, so enabling the group requires clearing it as well — otherwise
+`-Dgroups=hitl` and `-DexcludedGroups=hitl` cancel out and nothing runs:
 
 ```bash
-mvn test -Dgroups=hitl
+mvn -pl core test -Dhitl.excluded= -Dgroups=hitl -Dtest=MicrosoftAuthTest
+mvn -pl core test -Dhitl.excluded= -Dgroups=hitl -Dtest=YggdrasilAuthTest
 ```
+
+参数优先从系统属性读，缺省时在终端提示输入（不要重定向 stdin）：
+
+Parameters are read from system properties first and prompted on the terminal when
+absent (never redirect stdin):
+
+| 属性 / Property | 默认值 / Default | 用于 / Used by |
+| --- | --- | --- |
+| `hitl.clientId` | 无，必填 / none, required | `MicrosoftAuthTest` |
+| `hitl.legacy` | `true` | `MicrosoftAuthTest`（`false` 走 microsoftonline 端点） |
+| `hitl.yggdrasilServer` | 无，必填 / none, required | `YggdrasilAuthTest` |
+| `hitl.username` | 无，必填 / none, required | `YggdrasilAuthTest` |
+| `hitl.password` | 无，必填 / none, required | `YggdrasilAuthTest` |
+
+每个 HITL 测试都有 `main` 方法，可以直接在 IDE 里运行，省去 Maven 与属性传递。
+它们会打印每一步的状态迁移与耗时，token 一律打码后才输出，便于肉眼核对
+登录 / 刷新 / 注销三步是否各自成功。
+
+Every HITL test has a `main` method so it can be run straight from the IDE, without
+Maven or system properties. They print each state transition with its timing and mask
+every token, so the login / refresh / logout steps can be checked one by one.
 
 单模块测试：
 

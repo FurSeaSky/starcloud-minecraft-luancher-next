@@ -121,7 +121,8 @@ class AuthDtoJsonTest {
   @Test
   void sessionsWithTheSameComponentsAreEqual() {
     AuthSession first = new DefaultAuthSession("Notch", "uuid", "access", "refresh", Instant.EPOCH);
-    AuthSession second = new DefaultAuthSession("Notch", "uuid", "access", "refresh", Instant.EPOCH);
+    AuthSession second =
+        new DefaultAuthSession("Notch", "uuid", "access", "refresh", Instant.EPOCH);
 
     assertEquals(first, second);
     assertEquals(first.hashCode(), second.hashCode());

@@ -1,7 +1,6 @@
 package cn.starcloud.core.auth.itfes;
 
 import cn.starcloud.core.auth.dto.AuthSession;
-
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
