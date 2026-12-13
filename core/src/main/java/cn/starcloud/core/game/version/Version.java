@@ -13,12 +13,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Access to the list of published Minecraft versions.
+ * Provides access to the list of published Minecraft versions from the configured manifest source.
  *
- * <p>Reads the manifest from the configured source and caches it for the lifetime of the instance:
- * the manifest changes a few times a year, so refetching it per lookup would cost a request for
- * every call. Switching source discards the cache because the two sources can disagree on what
- * exists.
+ * <p>Fetches {@code version_manifest_v2.json} on first use and caches the version list in memory
+ * for the lifetime of this instance. Switching the download source via {@link #setMirror(boolean)}
+ * invalidates the cache so stale entries from another source are not reused, and
+ * {@link #refreshCache()} forces an immediate reload.
  */
 public class Version {
   private static final String MANIFEST_PATH = "/mc/game/version_manifest_v2.json";
@@ -29,14 +29,19 @@ public class Version {
   private volatile boolean isMirror = true;
   private volatile List<VersionManifestEntry> cachedVersions = null;
 
-  /** Creates an instance that reads from the mirror and holds no cached manifest yet. */
+  /**
+   * Creates a {@code Version} manager defaulting to the mirror source with an empty cache.
+   */
   public Version() {}
 
   /**
-   * Selects which source the manifest is read from.
+   * Selects whether version manifests are fetched from the mirror or the official endpoint.
    *
-   * @param mirror {@code true} to use the BMCLAPI mirror, {@code false} for Mojang's official
-   *     endpoint
+   * <p>If the source changes, any cached version list is cleared so subsequent lookups read from
+   * the newly selected source.
+   *
+   * @param mirror {@code true} to use the BMCLAPI mirror source, {@code false} to use Mojang's
+   *     official source
    */
   public void setMirror(boolean mirror) {
     if (this.isMirror == mirror) {
@@ -48,10 +53,11 @@ public class Version {
   }
 
   /**
-   * Returns the published versions, fetching the manifest on first use.
+   * Returns all published versions in manifest order, loading and caching them if not yet cached.
    *
-   * @return the version entries in manifest order
-   * @throws VersionException when the manifest cannot be fetched, parsed or is empty
+   * @return an unmodifiable list of published version entries
+   * @throws VersionException if the manifest cannot be downloaded, parsed as JSON, or contains no
+   *     version entries
    */
   public List<VersionManifestEntry> getVersionList() {
     List<VersionManifestEntry> local = cachedVersions;
@@ -66,19 +72,21 @@ public class Version {
     } catch (JsonSyntaxException e) {
       throw new VersionException("version manifest json parse failed", e);
     }
-    if (manifest == null || manifest.versions() == null) {
+    if (manifest == null || manifest.versions() == null || manifest.versions().isEmpty()) {
       throw new VersionException("version manifest is empty or malformed");
     }
-    List<VersionManifestEntry> versions = manifest.versions();
+    List<VersionManifestEntry> versions = List.copyOf(manifest.versions());
     cachedVersions = versions;
     return versions;
   }
 
   /**
-   * Looks up one version by its identifier.
+   * Finds a published version entry by its exact version ID.
    *
-   * @param id version id such as {@code 1.21.4}
-   * @return the matching entry, {@code null} when {@code id} is {@code null} or not published
+   * @param id target version identifier, such as {@code "1.21.4"}
+   * @return the matching {@link VersionManifestEntry}, or {@code null} if {@code id} is {@code null}
+   *     or not found in the manifest
+   * @throws VersionException if loading the version manifest fails
    */
   public VersionManifestEntry getVersionInfoByID(String id) {
     if (id == null) {
@@ -93,10 +101,13 @@ public class Version {
   }
 
   /**
-   * Returns every version of one release channel.
+   * Returns all published version entries belonging to the specified release channel type.
    *
-   * @param type manifest type such as {@code release} or {@code snapshot}
-   * @return matching entries, empty when {@code type} is {@code null} or matches nothing
+   * @param type channel type such as {@code "release"}, {@code "snapshot"}, {@code "old_beta"}, or
+   *     {@code "old_alpha"}
+   * @return a list of matching entries, or an empty list if {@code type} is {@code null} or nothing
+   *     matches
+   * @throws VersionException if loading the version manifest fails
    */
   public List<VersionManifestEntry> getVersionsByType(String type) {
     List<VersionManifestEntry> result = new ArrayList<>();
@@ -111,6 +122,11 @@ public class Version {
     return result;
   }
 
+  /**
+   * Builds the manifest {@link URI} from the active source base and {@link #MANIFEST_PATH}.
+   *
+   * @return the resolved manifest URI
+   */
   private URI buildManifestUri() {
     String base =
         (isMirror ? LauncherCoreConsts.BMCLSOURCE : LauncherCoreConsts.MOJANGSOURCE).toString();
@@ -119,5 +135,29 @@ public class Version {
       base = base.substring(0, base.length() - 1);
     }
     return URI.create(base + MANIFEST_PATH);
+  }
+
+  /**
+   * Returns the first entry in the cached or newly loaded version list.
+   *
+   * @return the first {@link VersionManifestEntry}, or {@code null} if the list is empty
+   * @throws VersionException if loading the version manifest fails
+   */
+  public VersionManifestEntry getLastestVersion() {
+    List<VersionManifestEntry> versions = getVersionList();
+    if (versions.isEmpty()) {
+      return null;
+    }
+    return versions.getFirst();
+  }
+
+  /**
+   * Clears the cached version list and immediately reloads it from the current source.
+   *
+   * @throws VersionException if reloading the version manifest fails
+   */
+  public void refreshCache() {
+    this.cachedVersions = null;
+    getVersionList();
   }
 }

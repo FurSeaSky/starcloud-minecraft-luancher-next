@@ -861,7 +861,7 @@ class MicrosoftAuthTest {
       System.out.println("[+" + (System.currentTimeMillis() - t1) + "ms] refresh failed");
       System.out.println("  message = " + e.getMessage());
       e.printStackTrace(System.out);
-      return;
+      return; 
     }
     System.out.println("[+" + (System.currentTimeMillis() - t1) + "ms] refresh succeeded");
     printSession(refreshed);

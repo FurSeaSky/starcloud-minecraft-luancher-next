@@ -1,11 +1,14 @@
 package cn.starcloud.core.game.version;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import cn.starcloud.core.game.version.dto.VersionManifestEntry;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.util.Random;
 
 class VersionTest {
   private static final Logger logger = LoggerFactory.getLogger(VersionTest.class);
@@ -19,5 +22,36 @@ class VersionTest {
       logger.info("{}", vme);
     }
     assertFalse(a.isEmpty());
+  }
+  @Test
+  void getVersionInfoById(){
+    Version v = new Version();
+    var a = v.getVersionList();
+    int chooseIndex = new Random().nextInt(a.size());
+    VersionManifestEntry vme = a.get(chooseIndex);
+    logger.info("version: {}", vme);
+    VersionManifestEntry vme2 = v.getVersionInfoByID(vme.id());
+    assertNotNull(vme2);
+  }
+  @Test
+  void getVersinByType(){
+    Version v = new Version();
+    var a = v.getVersionList();
+    int chooseIndex = new Random().nextInt(a.size());
+    VersionManifestEntry vme = a.get(chooseIndex);
+    String type = vme.type();
+    logger.info("type: {}", type);
+    var versions = v.getVersionsByType(type);
+    for(var vs : versions){
+      logger.info("{}", vs);
+    }
+    assertFalse(versions.isEmpty());
+  }
+  @Test
+  void getLastestVersionTest(){
+    Version v = new Version();
+    VersionManifestEntry vme = v.getLastestVersion();
+    assertNotNull(vme);
+    logger.info("lastest version: {}", vme);
   }
 }
