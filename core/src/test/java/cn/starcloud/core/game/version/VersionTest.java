@@ -3,6 +3,7 @@ package cn.starcloud.core.game.version;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import cn.starcloud.core.game.version.dto.VersionManifest;
 import cn.starcloud.core.game.version.dto.VersionManifestEntry;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
@@ -50,8 +51,15 @@ class VersionTest {
   @Test
   void getLastestVersionTest(){
     Version v = new Version();
-    VersionManifestEntry vme = v.getLastestVersion();
+    VersionManifest.Latest vme = v.getLastestVersion();
     assertNotNull(vme);
     logger.info("lastest version: {}", vme);
+  }
+  @Test
+  void getVersionManifestTest(){
+    Version v = new Version();
+    VersionManifest manifest = v.getVersionManifest();
+    assertNotNull(manifest);
+    logger.info("version manifest: {}", manifest);
   }
 }

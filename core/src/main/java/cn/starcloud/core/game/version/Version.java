@@ -51,6 +51,20 @@ public class Version {
     // The cached list came from the previous source and may contain entries the new one lacks.
     this.cachedVersions = null;
   }
+  public VersionManifest getVersionManifest(){
+    URI versionUri = buildManifestUri();
+    VersionManifest manifest;
+    String json = downloader.download(new DownloadRequest(versionUri, null, null, null));
+    try{
+      manifest = gson.fromJson(json, VersionManifest.class);
+    }catch(JsonSyntaxException e){
+      throw new VersionException("version manifest json parse failed", e);
+    }
+    if (manifest == null || manifest.versions() == null || manifest.versions().isEmpty()) {
+      throw new VersionException("version manifest is empty or malformed");
+    }
+    return manifest;
+  }
 
   /**
    * Returns all published versions in manifest order, loading and caching them if not yet cached.
@@ -64,17 +78,7 @@ public class Version {
     if (local != null) {
       return local;
     }
-    URI versionUri = buildManifestUri();
-    String json = downloader.download(new DownloadRequest(versionUri, null, null, null));
-    VersionManifest manifest;
-    try {
-      manifest = gson.fromJson(json, VersionManifest.class);
-    } catch (JsonSyntaxException e) {
-      throw new VersionException("version manifest json parse failed", e);
-    }
-    if (manifest == null || manifest.versions() == null || manifest.versions().isEmpty()) {
-      throw new VersionException("version manifest is empty or malformed");
-    }
+    VersionManifest manifest = getVersionManifest();
     List<VersionManifestEntry> versions = List.copyOf(manifest.versions());
     cachedVersions = versions;
     return versions;
@@ -143,12 +147,12 @@ public class Version {
    * @return the first {@link VersionManifestEntry}, or {@code null} if the list is empty
    * @throws VersionException if loading the version manifest fails
    */
-  public VersionManifestEntry getLastestVersion() {
-    List<VersionManifestEntry> versions = getVersionList();
-    if (versions.isEmpty()) {
+  public VersionManifest.Latest getLastestVersion() {
+    VersionManifest manifest = getVersionManifest();
+    if (manifest == null) {
       return null;
     }
-    return versions.getFirst();
+    return manifest.latest();
   }
 
   /**
