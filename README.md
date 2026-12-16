@@ -1,5 +1,4 @@
-# Starcloud Launcher — Java 重构线
-
+# Starcloud Launcher — Java 重构线[已归档]
 跨平台 Minecraft 启动器，采用清晰的分层架构重新实现。本仓库是 Java 重构线，与现有 .NET + WinUI 3 实现并行开发。
 
 A cross-platform Minecraft launcher, rebuilt with a clean architecture. This repository is the Java refactor line, developed in parallel with the existing .NET + WinUI 3 implementation.
