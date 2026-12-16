@@ -174,14 +174,56 @@ All tests:
 mvn test
 ```
 
-`hitl` 组的测试（真实微软设备码登录）默认被 surefire 排除，需要人工验证时：
+`mvn test` 只跑单元测试（`*Test.java`）：不得请求网络，外部依赖用 mock 或本机桩。
+真实访问网络的用例放在集成测试（`*IT.java`），由 failsafe 在 `mvn verify` 阶段默认执行；
+访问 BMCLAPI 的集成测试标记了 `@Tag("network")`，但 failsafe 不按该标签过滤，默认照常运行。
+只跑集成测试：`mvn -pl core test-compile failsafe:integration-test failsafe:verify`，或指定类
+`mvn -pl core verify -Dit.test=VersionIT`。
 
-Tests in the `hitl` group (a real Microsoft device-code login) are excluded by surefire
-by default. To drive them manually:
+`mvn test` runs unit tests only (`*Test.java`): no network access, external dependencies are
+mocked or stubbed locally. Tests that reach the network live in integration tests
+(`*IT.java`), executed by default in `mvn verify` through failsafe; the BMCLAPI integration
+tests are tagged `@Tag("network")`, but failsafe does not filter on that tag and runs them
+by default. To run integration tests alone: `mvn -pl core test-compile failsafe:integration-test failsafe:verify`, or a
+single class with `mvn -pl core test-compile failsafe:integration-test failsafe:verify -Dit.test=VersionIT`.
+
+`hitl` 组是人在回路（human-in-the-loop）集成测试：它们连真实的微软 / Yggdrasil
+认证服务器，需要人在浏览器里点授权、在终端里输密码，并且带 `@Disabled`。默认被 failsafe 排除。
+排除项写成 `-Dhitl.excluded` 属性，启用时也要置空，否则 `-Dgroups=hitl` 与
+`-DexcludedGroups=hitl` 同时生效，结果是 0 个测试；运行前还需移除 `@Disabled`：
+
+Tests in the `hitl` group are human-in-the-loop integration tests: they hit the real Microsoft
+or Yggdrasil servers and need a person to approve in a browser and type a password in the
+terminal, and carry `@Disabled`. Failsafe excludes them by default. The exclusion is the
+`hitl.excluded` property, so enabling the group requires clearing it as well — otherwise
+`-Dgroups=hitl` and `-DexcludedGroups=hitl` cancel out and nothing runs; remove `@Disabled`
+first to actually execute them:
 
 ```bash
-mvn test -Dgroups=hitl
+mvn -pl core verify -Dhitl.excluded= -Dgroups=hitl -Dit.test=MicrosoftAuthIT
+mvn -pl core verify -Dhitl.excluded= -Dgroups=hitl -Dit.test=YggdrasilAuthIT
 ```
+
+参数优先从系统属性读，缺省时在终端提示输入（不要重定向 stdin）：
+
+Parameters are read from system properties first and prompted on the terminal when
+absent (never redirect stdin):
+
+| 属性 / Property | 默认值 / Default | 用于 / Used by |
+| --- | --- | --- |
+| `hitl.clientId` | 无，必填 / none, required | `MicrosoftAuthIT` |
+| `hitl.legacy` | `true` | `MicrosoftAuthIT`（`false` 走 microsoftonline 端点） |
+| `hitl.yggdrasilServer` | 无，必填 / none, required | `YggdrasilAuthIT` |
+| `hitl.username` | 无，必填 / none, required | `YggdrasilAuthIT` |
+| `hitl.password` | 无，必填 / none, required | `YggdrasilAuthIT` |
+
+每个 HITL 测试都有 `main` 方法，可以直接在 IDE 里运行，省去 Maven 与属性传递。
+它们会打印每一步的状态迁移与耗时，token 一律打码后才输出，便于肉眼核对
+登录 / 刷新 / 注销三步是否各自成功。
+
+Every HITL test has a `main` method so it can be run straight from the IDE, without
+Maven or system properties. They print each state transition with its timing and mask
+every token, so the login / refresh / logout steps can be checked one by one.
 
 单模块测试：
 

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import cn.starcloud.core.auth.dto.AuthSession;
+import cn.starcloud.core.auth.dto.DefaultAuthSession;
 import cn.starcloud.core.auth.enums.AuthFailureReason;
 import cn.starcloud.core.auth.exception.AuthException;
 import cn.starcloud.core.auth.itfes.AuthState;
@@ -26,7 +27,7 @@ import org.junit.jupiter.api.Test;
 class DefaultAuthHandleTest {
 
   private static final AuthSession SESSION =
-      new AuthSession("Notch", "uuid", "access", "refresh", Instant.EPOCH);
+      new DefaultAuthSession("Notch", "uuid", "access", "refresh", Instant.EPOCH);
 
   /** Bounded so a broken implementation fails instead of blocking the build. */
   private static final long TIMEOUT_SECONDS = 5;

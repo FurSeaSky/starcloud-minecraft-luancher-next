@@ -84,17 +84,17 @@ LauncherCore 是 `final` 类，构造函数私有，通过 `LauncherCore.init(co
 
 ### 5.1 Three Auth Methods, Shared State Container, No Shared Login Signature / 三种认证方式、共享状态容器、不共享登录签名
 
-- Offline: `OfflineAuth.login(username)`, synchronous, completes instantly.
-- Yggdrasil: `YggdrasilAuth.login(serverUrl, username, password)`, one HTTP request.
-- Microsoft: `MicrosoftAuth.startDeviceAuth()` + `pollForToken(deviceCode)`, two steps, requires polling.
+- Offline: `setUsername(...)` then `login()`, synchronous, completes instantly.
+- Yggdrasil: `setRequestServer(...)` / `setUsername(...)` / `setPassword(...)` then `login()`, one HTTP request, blocks until the server answers.
+- Microsoft: set `clientId` (and `isLegacy`) then `login()`, which returns immediately and polls the token endpoint on a virtual thread.
 
-- 离线：`OfflineAuth.login(username)`，同步，立即完成。
-- Yggdrasil：`YggdrasilAuth.login(serverUrl, username, password)`，一次 HTTP 请求。
-- Microsoft：`MicrosoftAuth.startDeviceAuth()` + `pollForToken(deviceCode)`，两步，需要轮询。
+- 离线：`setUsername(...)` 后 `login()`，同步，立即完成。
+- Yggdrasil：`setRequestServer(...)` / `setUsername(...)` / `setPassword(...)` 后 `login()`，一次 HTTP 请求，阻塞到服务器应答。
+- Microsoft：设置 `clientId`（以及 `isLegacy`）后 `login()`，立即返回，在虚拟线程上轮询 token 端点。
 
-All three return an `AuthHandle`, but they do not share a login signature. Microsoft is two steps, offline is one step, and Yggdrasil is another kind of one step. Forcing them into one signature only produces an empty, awkward interface.
+All three return an `AuthHandle`, but they do not share configuration: the parameters live in setters on each implementation, not in the `login()` signature. Chopping the setters into a single `login(a, b, c)` would force every implementation to accept parameters it does not use.
 
-三者都返回 `AuthHandle`，但不共享登录签名。Microsoft 是两步，离线是一步，Yggdrasil 是另一种一步。强行统一签名，只会产出一个空洞而别扭的接口。
+三者都返回 `AuthHandle`，但不共享配置方式：参数放在各自的 setter 上，不在 `login()` 签名里。把 setter 硬塞成一个 `login(a, b, c)`，只会逼每个实现接收自己用不到的参数。
 
 ### 5.2 AuthHandle Is a State Container, Not Login Logic / AuthHandle 是状态容器，不是登录逻辑
 
@@ -140,6 +140,14 @@ public enum AuthFailureReason {
     DEVICE_CODE_EXPIRED,
     INVALID_CREDENTIALS,
     CANCELLED,
+    INVALID_CLIENT_ID,
+    REQUEST_SERVER_EMPTY,
+    USERNAME_EMPTY,
+    PASSWORD_EMPTY,
+    IO_ERROR,
+    HTTP_ERROR,
+    JSON_PARSE,
+    NULLPOINTER,
     UNKNOWN
 }
 ```
@@ -148,7 +156,21 @@ core returns a reason code. web/front and android translate the reason code into
 
 core 返回原因码，web/front 与 android 负责把原因码翻译成用户可见文案。core 零 i18n 依赖。
 
-### 5.5 DefaultAuthHandle Is the Generic Implementation / DefaultAuthHandle 是通用实现
+### 5.5 Refresh and Logout Are Session Operations / 刷新与注销是会话操作
+
+Only `refresh(String)` and `logout(String)` live on `IAuth`; login does not, because its inputs differ per method. Both take the token to act on and are synchronous, so a caller can do `session = auth.refresh(session.refreshToken())` and `auth.logout(session.accessToken())` without knowing which method issued the session.
+
+`IAuth` 上只有 `refresh(String)` 和 `logout(String)`，login 不在其中——它的入参因实现而异。两者都是同步的，入参就是本次要操作的 token，调用方无须知道会话来自哪个实现。
+
+The client token is what makes a Yggdrasil session revocable, so it is part of `YggdrasilAuthSession` and of the state kept by `YggdrasilAuth`: the server may rotate it on every refresh, the rotated value replaces the local one, and `logout` clears it so the next login starts a fresh pairing.
+
+client token 是 Yggdrasil 会话可注销的凭据，所以它既是 `YggdrasilAuthSession` 的字段，也是 `YggdrasilAuth` 持有的状态：服务器可能在每次刷新时轮换它，轮换后的值覆盖本地值，`logout` 后清空，使下次登录重新配对。
+
+Microsoft caches the refresh token from the last successful login or refresh, because revocation needs it: `logout` revokes it at `MODERN_REVOKE_URL`. The legacy endpoint has no revocation API, so legacy logout skips the remote call. A failed revocation is logged, never thrown — the local configuration is cleared either way, since a session that cannot be revoked remotely must still not be reused.
+
+Microsoft 缓存最近一次登录或刷新拿到的 refresh token，因为撤销需要它：`logout` 会拿它去 `MODERN_REVOKE_URL` 撤销。legacy 端点没有撤销 API，所以 legacy 的 logout 跳过远程调用。撤销失败只记日志、不抛异常——本地配置照样清空，因为撤销不掉的服务端会话更不能留着继续用。
+
+### 5.6 DefaultAuthHandle Is the Generic Implementation / DefaultAuthHandle 是通用实现
 
 `DefaultAuthHandle` implements state storage, listener notification, result completion, and cancellation. All three auth methods use it. It is not the default login method; it is the shared state container.
 
@@ -176,22 +198,25 @@ Never log tokens, passwords, or credentials. Log the failure reason and the URL,
 
 - Every new public API in core must have at least one test.
 - Pure functions (UUID generation, version comparison, hash verification, argument building) must be tested directly, including boundary cases.
-- Tests must not depend on network access, the file system outside `target/`, the current time zone, or a display.
+- Unit tests (`*Test.java`, `mvn test`) must not depend on network access, the file system outside `target/`, the current time zone, or a display. Real network access belongs in integration tests (`*IT.java`, run by failsafe in `mvn verify`, tagged `@Tag("network")` but not filtered out by default).
 - A test that cannot fail is not a test. If a test passes no matter what the implementation does, rewrite it or delete it.
 - Critical paths (credentials/login, download, verification, JVM launch) must cover failure modes, not just the happy path.
+- Code that must reach a real provider is tagged `hitl` and excluded from the default run (in `*IT.java`); it prints masked tokens and each state transition so a human can verify login, refresh and logout one by one.
 
 - core 中每个新增的 public API 至少有一个测试。
 - 纯函数（UUID 生成、版本比较、哈希校验、参数构建）必须直接测试，包括边界情况。
-- 测试不得依赖网络、`target/` 之外的文件系统、当前时区或显示器。
+- 单元测试（`*Test.java`，`mvn test`）不得依赖网络、`target/` 之外的文件系统、当前时区或显示器；真实网络访问放在集成测试（`*IT.java`，`mvn verify` 由 failsafe 执行，标记 `@Tag("network")` 但默认不过滤）。
 - 一个不可能失败的测试不是测试。若测试无论实现如何都通过，要么重写，要么删除。
 - 关键路径（凭据/登录、下载、校验、JVM 启动）必须覆盖失败模式，而不只是 happy path。
+- 必须连真实服务的验证标记为 `hitl` 并排除在默认运行之外（位于 `*IT.java`）；它打印打码后的 token 与每次状态迁移，让人能逐项核对登录、刷新与注销。
 
 ## 8. Build and Packaging / 构建与打包
 
 | Operation / 操作 | Command / 命令 |
 | --- | --- |
 | Build everything / 构建全部 | `mvn package` |
-| Run tests / 运行测试 | `mvn test` |
+| Run unit tests / 运行单元测试 | `mvn test` |
+| Run integration tests / 运行集成测试 | `mvn verify` |
 | Format Java / 格式化 Java | `mvn spotless:apply` |
 | Run desktop in dev mode / 开发模式运行桌面端 | `cd web && krema dev` |
 | Build desktop artifact / 构建桌面端产物 | `cd web && krema build` |

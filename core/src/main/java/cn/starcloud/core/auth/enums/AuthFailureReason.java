@@ -24,6 +24,13 @@ public enum AuthFailureReason {
   CANCELLED,
   /** The client id is missing or not accepted by Microsoft. */
   INVALID_CLIENT_ID,
+  REQUEST_SERVER_EMPTY,
+  USERNAME_EMPTY,
+  PASSWORD_EMPTY,
+  IO_ERROR,
+  HTTP_ERROR,
+  NULLPOINTER,
+  JSON_PARSE,
   /** Any failure that does not map to a more specific reason. */
   UNKNOWN
 }

@@ -1,0 +1,48 @@
+/* ============================================================
+   section.css · Demo section 共享布局类（全局，sec- 命名空间）
+   ============================================================ */
+.sec { max-width: 760px; }
+
+.sec-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 14px 0;
+}
+
+.sec-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 14px 0;
+}
+
+/* 双侧对照：倾诉 vs 包容 */
+.sec-duo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin: 14px 0;
+}
+@media (max-width: 720px) {
+  .sec-duo { grid-template-columns: 1fr; }
+}
+
+.sec-state {
+  padding: 18px 20px 22px;
+  border-radius: 4px;
+  background: var(--bg);
+}
+
+.sec-note {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 6px 0 0;
+  transition: color .35s ease;
+}
+
+.sec-field { width: 280px; }
+
+.sec-mt { margin-top: 22px; }

@@ -1,13 +1,6 @@
 package cn.starcloud.core.auth.auths;
 
-import cn.starcloud.core.auth.dto.AuthSession;
-import cn.starcloud.core.auth.dto.DeviceCodeJson;
-import cn.starcloud.core.auth.dto.MinecraftProfileJson;
-import cn.starcloud.core.auth.dto.MinecraftTokenJson;
-import cn.starcloud.core.auth.dto.TokenErrorJson;
-import cn.starcloud.core.auth.dto.TokenSuccessJson;
-import cn.starcloud.core.auth.dto.XblTokenJson;
-import cn.starcloud.core.auth.dto.XstsTokenJson;
+import cn.starcloud.core.auth.dto.*;
 import cn.starcloud.core.auth.enums.AuthFailureReason;
 import cn.starcloud.core.auth.exception.AbortFlow;
 import cn.starcloud.core.auth.exception.AuthException;
@@ -24,6 +17,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,10 +31,11 @@ import org.slf4j.LoggerFactory;
  * virtual thread so {@link #login()} returns immediately with a handle the caller can observe or
  * cancel.
  *
- * <p>Configure {@link #clientId} (required) and {@link #isLegacy} before logging in.
+ * <p>Configure {@link #clientId} (required) and {@link #isLegacy} before logging in. After a
+ * successful login or refresh the most recent Microsoft refresh token is cached so {@link
+ * #logout(String)} can attempt a remote revocation.
  */
 public class MicrosoftAuth implements IAuth {
-
   /** Logger of the flow; public so callers can route its output with their own configuration. */
   public static final Logger LOG = LoggerFactory.getLogger(MicrosoftAuth.class);
 
@@ -51,7 +47,7 @@ public class MicrosoftAuth implements IAuth {
    *
    * <p>Static and mutable so tests can install a stub; production code should leave the default.
    */
-  public static HttpClient httpClient = HttpClient.newHttpClient();
+  private static HttpClient httpClient = HttpClient.newHttpClient();
 
   /** live.com device code endpoint, used while {@link #isLegacy} is {@code true}. */
   public static final String LEGACY_DEVICE_CODE_URL = "https://login.live.com/oauth20_connect.srf";
@@ -69,6 +65,10 @@ public class MicrosoftAuth implements IAuth {
   /** microsoftonline.com token endpoint, used while {@link #isLegacy} is {@code false}. */
   public static final String MODERN_TOKEN_URL =
       "https://login.microsoftonline.com/consumers/oauth2/v2.0/token";
+
+  /** microsoftonline.com revocation endpoint, used while {@link #isLegacy} is {@code false}. */
+  public static final String MODERN_REVOKE_URL =
+      "https://login.microsoftonline.com/consumers/oauth2/v2.0/revoke";
 
   /**
    * Scope requested from the modern endpoint; {@code offline_access} is what yields a refresh
@@ -92,13 +92,22 @@ public class MicrosoftAuth implements IAuth {
   /** Seconds added to the poll interval when the provider answers {@code slow_down}. */
   public static final long SLOW_DOWN_INCREMENT_SECONDS = 5;
 
+  /** Upper bound for the poll interval, so a misbehaving provider cannot stall the flow forever. */
+  public static final long MAX_INTERVAL_SECONDS = 60;
+
   /** Microsoft client id; {@link #login()} fails fast when it is null or empty. */
   public volatile String clientId;
 
   /**
    * Whether to use the legacy live.com endpoints; mirrors what the configured client id accepts.
    */
-  public boolean isLegacy = true;
+  public volatile boolean isLegacy = true;
+
+  /**
+   * Most recent Microsoft refresh token, kept so {@link #logout(String)} can revoke it remotely.
+   * Volatile because login writes it from the virtual thread while logout may read it elsewhere.
+   */
+  private volatile String cachedRefreshToken;
 
   /** Creates an unconfigured instance; set {@link #clientId} before calling {@link #login()}. */
   public MicrosoftAuth() {}
@@ -115,20 +124,116 @@ public class MicrosoftAuth implements IAuth {
   /**
    * {@inheritDoc}
    *
-   * @throws AuthException always; renewal is not implemented yet
+   * <p>Exchanges the refresh token for a new Microsoft access token, then re-runs the Xbox Live /
+   * XSTS / Minecraft / profile chain, because the profile is not part of the refresh response.
+   * Failures are reported by throwing {@link AuthException}; unlike {@link #login()} this method
+   * does not go through an {@link AuthHandle}.
+   *
+   * @param refreshToken Microsoft refresh token returned by a previous login or refresh
+   * @return a new session carrying the new Minecraft access token and the (possibly rotated)
+   *     refresh token
+   * @throws AuthException when the client id is missing, the token is rejected, or any step of the
+   *     chain fails
    */
   @Override
   public AuthSession refresh(String refreshToken) throws AuthException {
-    throw new AuthException("refresh not implemented yet");
+    if (clientId == null || clientId.isEmpty()) {
+      throw new AuthException("clientId is null");
+    }
+    if (refreshToken == null || refreshToken.isEmpty()) {
+      throw new AuthException("refreshToken is null");
+    }
+
+    TokenSuccessJson msToken = refreshMicrosoftToken(refreshToken);
+
+    XblTokenJson xbl = exchangeXblOrThrow(msToken.accessToken());
+    String uhs = xbl.displayClaims().xui().get(0).uhs();
+    LOG.info("XBL token acquired during refresh, uhs={}", uhs);
+
+    XstsTokenJson xsts = exchangeXstsOrThrow(xbl.token());
+    LOG.info("XSTS token acquired during refresh");
+
+    MinecraftTokenJson mcToken = loginMinecraftOrThrow(uhs, xsts.token());
+    LOG.info("Minecraft access token acquired during refresh, expiresIn={}", mcToken.expiresIn());
+
+    MinecraftProfileJson profile = fetchProfileOrThrow(mcToken.accessToken());
+
+    String rotatedRefresh =
+        (msToken.refreshToken() != null && !msToken.refreshToken().isEmpty())
+            ? msToken.refreshToken()
+            : refreshToken;
+    cachedRefreshToken = rotatedRefresh;
+
+    Instant expiresAt = Instant.now().plusSeconds(mcToken.expiresIn());
+    LOG.info("AuthSession refreshed: username={}, uuid={}", profile.name(), profile.id());
+    return new DefaultAuthSession(
+        profile.name(), profile.id(), mcToken.accessToken(), rotatedRefresh, expiresAt);
   }
 
   /**
    * {@inheritDoc}
    *
-   * <p>No-op: the flow has no revocation call yet, so the local session is simply dropped.
+   * <p>Attempts a best-effort remote revocation of the cached Microsoft refresh token, then clears
+   * the local configuration ({@code clientId}, {@code isLegacy} and the cached token) so this
+   * instance returns to the unconfigured state. The remote call is advisory: a failure is logged
+   * but never thrown, because local cleanup must happen regardless.
+   *
+   * <p>Note that after logout the same instance cannot log in again until {@link
+   * #setClientID(String)} is called.
+   *
+   * @param accessToken Minecraft access token of the session being dropped; accepted for {@link
+   *     IAuth} compatibility and not used for revocation, because Microsoft revokes refresh tokens
    */
   @Override
-  public void logout(String accessToken) throws AuthException {}
+  public void logout(String accessToken) throws AuthException {
+    String refreshToken = cachedRefreshToken;
+    if (refreshToken != null && !refreshToken.isEmpty()) {
+      tryRevoke(refreshToken);
+    } else {
+      LOG.info("logout: no cached refresh token, skipping remote revocation");
+    }
+
+    clientId = null;
+    isLegacy = true;
+    cachedRefreshToken = null;
+    LOG.info("MicrosoftAuth logged out, local configuration cleared");
+  }
+
+  /**
+   * Attempts to revoke a refresh token at the Microsoft revocation endpoint.
+   *
+   * <p>Only the modern endpoint has a documented revocation API; legacy live.com has none, so the
+   * call is skipped there. Any failure is logged and swallowed.
+   *
+   * @param refreshToken refresh token to revoke
+   */
+  private void tryRevoke(String refreshToken) {
+    if (isLegacy) {
+      LOG.info("logout: legacy endpoint has no revocation API, skipping");
+      return;
+    }
+    String body =
+        "client_id="
+            + encode(clientId)
+            + "&token="
+            + encode(refreshToken)
+            + "&token_type_hint=refresh_token";
+    HttpRequest req =
+        HttpRequest.newBuilder()
+            .uri(URI.create(MODERN_REVOKE_URL))
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .POST(HttpRequest.BodyPublishers.ofString(body))
+            .build();
+    try {
+      HttpResponse<String> response = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+      LOG.info("logout: revoke responded with status {}", response.statusCode());
+    } catch (IOException e) {
+      LOG.warn("logout: revoke IO error, continuing with local cleanup", e);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      LOG.warn("logout: revoke interrupted, continuing with local cleanup", e);
+    }
+  }
 
   /**
    * Sets the Microsoft client id used by the next login.
@@ -177,8 +282,9 @@ public class MicrosoftAuth implements IAuth {
               AuthFailureReason.INVALID_CLIENT_ID, new AuthException("clientId is null")));
       return handle;
     }
-    Thread worker = Thread.ofVirtual().name("ms-auth-poll").start(() -> runFlow(handle));
+    Thread worker = Thread.ofVirtual().name("ms-auth-poll").unstarted(() -> runFlow(handle));
     handle.setWorker(worker);
+    worker.start();
     return handle;
   }
 
@@ -210,9 +316,15 @@ public class MicrosoftAuth implements IAuth {
 
       MinecraftProfileJson profile = fetchProfile(handle, mcToken.accessToken());
 
+      if (msToken.refreshToken() != null && !msToken.refreshToken().isEmpty()) {
+        cachedRefreshToken = msToken.refreshToken();
+      } else {
+        LOG.warn("login: provider returned no refresh token, logout will skip remote revocation");
+      }
+
       Instant expiresAt = Instant.now().plusSeconds(mcToken.expiresIn());
       AuthSession session =
-          new AuthSession(
+          new DefaultAuthSession(
               profile.name(),
               profile.id(),
               mcToken.accessToken(),
@@ -268,6 +380,61 @@ public class MicrosoftAuth implements IAuth {
                     + "&device_code="
                     + encode(deviceCode)))
         .build();
+  }
+
+  /**
+   * Exchanges a refresh token for a new Microsoft token.
+   *
+   * @param refreshToken Microsoft refresh token
+   * @return the parsed token response
+   * @throws AuthException on network failure, a non-200 status, or a body without an access token
+   */
+  private TokenSuccessJson refreshMicrosoftToken(String refreshToken) throws AuthException {
+    String tokenUrl = isLegacy ? LEGACY_TOKEN_URL : MODERN_TOKEN_URL;
+    String scope = isLegacy ? LEGACY_SCOPE : MODERN_SCOPE;
+    String body =
+        "grant_type=refresh_token"
+            + "&client_id="
+            + encode(clientId)
+            + "&refresh_token="
+            + encode(refreshToken)
+            + "&scope="
+            + encode(scope);
+
+    HttpRequest req =
+        HttpRequest.newBuilder()
+            .uri(URI.create(tokenUrl))
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .POST(HttpRequest.BodyPublishers.ofString(body))
+            .build();
+
+    HttpResponse<String> response;
+    try {
+      response = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+    } catch (IOException e) {
+      throw new AuthException("refresh IO error", e);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new AuthException("refresh interrupted", e);
+    }
+
+    LOG.debug("Refresh response: status={}, body={}", response.statusCode(), response.body());
+
+    if (response.statusCode() != 200) {
+      throw new AuthException("refresh failed: " + response.statusCode() + " " + response.body());
+    }
+
+    TokenSuccessJson token;
+    try {
+      token = GSON.fromJson(response.body(), TokenSuccessJson.class);
+    } catch (JsonSyntaxException e) {
+      throw new AuthException("refresh json parse failed", e);
+    }
+    if (token == null || token.accessToken() == null) {
+      throw new AuthException("refresh response missing access_token");
+    }
+    LOG.info("Microsoft access token refreshed, expiresIn={}", token.expiresIn());
+    return token;
   }
 
   /**
@@ -364,7 +531,8 @@ public class MicrosoftAuth implements IAuth {
         continue;
       }
       if ("slow_down".equals(error)) {
-        intervalSeconds += SLOW_DOWN_INCREMENT_SECONDS;
+        intervalSeconds =
+            Math.min(MAX_INTERVAL_SECONDS, intervalSeconds + SLOW_DOWN_INCREMENT_SECONDS);
         LOG.debug("slow_down, interval now {}s", intervalSeconds);
         continue;
       }
@@ -383,7 +551,17 @@ public class MicrosoftAuth implements IAuth {
         throw new AbortFlow();
       }
 
-      LOG.warn("Unknown token poll error: {}", error);
+      // Unparsable or unexpected error: do not spin until the deadline, abort now.
+      LOG.warn(
+          "Unexpected token poll error, aborting: status={}, body={}",
+          response.statusCode(),
+          response.body());
+      handle.update(
+          new AuthState.Failed(
+              AuthFailureReason.NETWORK_ERROR,
+              new AuthException(
+                  "unexpected token poll: " + response.statusCode() + " " + response.body())));
+      throw new AbortFlow();
     }
 
     LOG.info("polling deadline reached");
@@ -479,11 +657,17 @@ public class MicrosoftAuth implements IAuth {
    */
   public XblTokenJson exchangeXbl(DefaultAuthHandle handle, String msAccessToken) {
     String body =
-        "{\"Properties\":{\"AuthMethod\":\"RPS\",\"SiteName\":\"user.auth.xboxlive.com\","
-            + "\"RpsTicket\":\"d="
-            + msAccessToken
-            + "\"},"
-            + "\"RelyingParty\":\"http://auth.xboxlive.com\",\"TokenType\":\"JWT\"}";
+        GSON.toJson(
+            Map.of(
+                "Properties",
+                Map.of(
+                    "AuthMethod", "RPS",
+                    "SiteName", "user.auth.xboxlive.com",
+                    "RpsTicket", "d=" + msAccessToken),
+                "RelyingParty",
+                "http://auth.xboxlive.com",
+                "TokenType",
+                "JWT"));
     XblTokenJson xbl = sendJson(handle, buildJsonPost(XBL_URL, body), XblTokenJson.class, "XBL");
     if (xbl == null
         || xbl.token() == null
@@ -510,11 +694,14 @@ public class MicrosoftAuth implements IAuth {
    */
   public XstsTokenJson exchangeXsts(DefaultAuthHandle handle, String xblToken) {
     String body =
-        "{\"Properties\":{\"SandboxId\":\"RETAIL\","
-            + "\"UserTokens\":[\""
-            + xblToken
-            + "\"]},"
-            + "\"RelyingParty\":\"rp://api.minecraftservices.com/\",\"TokenType\":\"JWT\"}";
+        GSON.toJson(
+            Map.of(
+                "Properties",
+                Map.of("SandboxId", "RETAIL", "UserTokens", List.of(xblToken)),
+                "RelyingParty",
+                "rp://api.minecraftservices.com/",
+                "TokenType",
+                "JWT"));
     XstsTokenJson xsts =
         sendJson(handle, buildJsonPost(XSTS_URL, body), XstsTokenJson.class, "XSTS");
     if (xsts == null || xsts.token() == null) {
@@ -536,7 +723,7 @@ public class MicrosoftAuth implements IAuth {
    * @throws AbortFlow when the exchange fails or the response lacks an access token
    */
   public MinecraftTokenJson loginMinecraft(DefaultAuthHandle handle, String uhs, String xstsToken) {
-    String body = "{\"identityToken\":\"XBL3.0 x=" + uhs + ";" + xstsToken + "\"}";
+    String body = GSON.toJson(Map.of("identityToken", "XBL3.0 x=" + uhs + ";" + xstsToken));
     MinecraftTokenJson mcToken =
         sendJson(
             handle, buildJsonPost(MC_LOGIN_URL, body), MinecraftTokenJson.class, "Minecraft login");
@@ -571,6 +758,104 @@ public class MicrosoftAuth implements IAuth {
           new AuthState.Failed(
               AuthFailureReason.INVALID_CREDENTIALS, new AuthException("profile missing id/name")));
       throw new AbortFlow();
+    }
+    return profile;
+  }
+
+  /**
+   * Exchanges the Microsoft token for an Xbox Live token, throwing instead of reporting.
+   *
+   * @param msAccessToken Microsoft access token
+   * @return the Xbox Live token response
+   * @throws AuthException when the exchange fails or the response lacks a token or user hash
+   */
+  private XblTokenJson exchangeXblOrThrow(String msAccessToken) throws AuthException {
+    String body =
+        GSON.toJson(
+            Map.of(
+                "Properties",
+                Map.of(
+                    "AuthMethod", "RPS",
+                    "SiteName", "user.auth.xboxlive.com",
+                    "RpsTicket", "d=" + msAccessToken),
+                "RelyingParty",
+                "http://auth.xboxlive.com",
+                "TokenType",
+                "JWT"));
+    XblTokenJson xbl = sendJsonOrThrow(buildJsonPost(XBL_URL, body), XblTokenJson.class, "XBL");
+    if (xbl == null
+        || xbl.token() == null
+        || xbl.displayClaims() == null
+        || xbl.displayClaims().xui() == null
+        || xbl.displayClaims().xui().isEmpty()
+        || xbl.displayClaims().xui().get(0).uhs() == null) {
+      throw new AuthException("XBL token missing Token or uhs");
+    }
+    return xbl;
+  }
+
+  /**
+   * Exchanges the Xbox Live token for an XSTS token, throwing instead of reporting.
+   *
+   * @param xblToken Xbox Live token
+   * @return the XSTS token response
+   * @throws AuthException when the exchange fails or the response lacks a token
+   */
+  private XstsTokenJson exchangeXstsOrThrow(String xblToken) throws AuthException {
+    String body =
+        GSON.toJson(
+            Map.of(
+                "Properties",
+                Map.of("SandboxId", "RETAIL", "UserTokens", List.of(xblToken)),
+                "RelyingParty",
+                "rp://api.minecraftservices.com/",
+                "TokenType",
+                "JWT"));
+    XstsTokenJson xsts =
+        sendJsonOrThrow(buildJsonPost(XSTS_URL, body), XstsTokenJson.class, "XSTS");
+    if (xsts == null || xsts.token() == null) {
+      throw new AuthException("XSTS token is null");
+    }
+    return xsts;
+  }
+
+  /**
+   * Exchanges the XSTS token for a Minecraft token, throwing instead of reporting.
+   *
+   * @param uhs user hash from the Xbox Live claims
+   * @param xstsToken XSTS token
+   * @return the Minecraft token response
+   * @throws AuthException when the exchange fails or the response lacks an access token
+   */
+  private MinecraftTokenJson loginMinecraftOrThrow(String uhs, String xstsToken)
+      throws AuthException {
+    String body = GSON.toJson(Map.of("identityToken", "XBL3.0 x=" + uhs + ";" + xstsToken));
+    MinecraftTokenJson mcToken =
+        sendJsonOrThrow(
+            buildJsonPost(MC_LOGIN_URL, body), MinecraftTokenJson.class, "Minecraft login");
+    if (mcToken == null || mcToken.accessToken() == null) {
+      throw new AuthException("Minecraft access_token is null");
+    }
+    return mcToken;
+  }
+
+  /**
+   * Fetches the profile of the account owning the Minecraft token, throwing instead of reporting.
+   *
+   * @param mcAccessToken Minecraft access token
+   * @return the profile response
+   * @throws AuthException when the request fails or the profile lacks an id or name
+   */
+  private MinecraftProfileJson fetchProfileOrThrow(String mcAccessToken) throws AuthException {
+    HttpRequest req =
+        HttpRequest.newBuilder()
+            .uri(URI.create(MC_PROFILE_URL))
+            .header("Authorization", "Bearer " + mcAccessToken)
+            .GET()
+            .build();
+    MinecraftProfileJson profile = sendJsonOrThrow(req, MinecraftProfileJson.class, "Profile");
+    if (profile == null || profile.id() == null || profile.name() == null) {
+      throw new AuthException("profile missing id/name");
     }
     return profile;
   }
@@ -633,6 +918,39 @@ public class MicrosoftAuth implements IAuth {
               AuthFailureReason.INVALID_CREDENTIALS,
               new AuthException(step + " json parse failed", e)));
       throw new AbortFlow();
+    }
+  }
+
+  /**
+   * Sends a request, checks the status, and parses the JSON body, throwing on failure.
+   *
+   * <p>Used by {@link #refresh(String)}, which has no handle to report to.
+   *
+   * @param <T> response type
+   * @param req request to send
+   * @param type class to deserialise the body into
+   * @param step step name used in log and error messages
+   * @return the parsed body
+   * @throws AuthException on network failure, interruption, a non-200 status, or malformed JSON
+   */
+  private <T> T sendJsonOrThrow(HttpRequest req, Class<T> type, String step) throws AuthException {
+    HttpResponse<String> response;
+    try {
+      response = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+    } catch (IOException e) {
+      throw new AuthException(step + " IO error", e);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new AuthException(step + " interrupted", e);
+    }
+    LOG.debug("{} response: status={}, body={}", step, response.statusCode(), response.body());
+    if (response.statusCode() != 200) {
+      throw new AuthException(step + " failed: " + response.statusCode() + " " + response.body());
+    }
+    try {
+      return GSON.fromJson(response.body(), type);
+    } catch (JsonSyntaxException e) {
+      throw new AuthException(step + " json parse failed", e);
     }
   }
 

@@ -168,8 +168,27 @@ cd .. && krema dev
 mvn test
 ```
 
-`MicrosoftAuthTest` 里的真实设备码登录测试标记为 `hitl`，默认被 surefire 排除；
-需要人工验证时用 `mvn test -Dgroups=hitl`。
+`mvn test` 只跑单元测试（`*Test.java`，不访问网络，使用 mock / 本机桩）。
+真实访问网络的用例放在集成测试（`*IT.java`），由 failsafe 在 `mvn verify` 阶段默认执行，
+其中访问 BMCLAPI 的用例都标记了 `@Tag("network")`，但 failsafe 不按该标签过滤，默认照常运行。
+单独跑集成测试：`mvn -pl core test-compile failsafe:integration-test failsafe:verify`，或指定类
+`mvn -pl core test-compile failsafe:integration-test failsafe:verify -Dit.test=VersionIT`。
+
+标记为 `hitl` 的集成测试要连真实认证服务器并人工操作，默认被 failsafe 排除。
+它们同时受 `-Dgroups` 与 `-DexcludedGroups` 约束，所以启用时要把排除项也置空：
+
+```bash
+mvn -pl core verify -Dhitl.excluded= -Dgroups=hitl -Dit.test=MicrosoftAuthIT
+```
+
+| 测试类 | 覆盖内容 | 需要的输入 |
+| --- | --- | --- |
+| `MicrosoftAuthIT#hitlRealLogin` | 真实设备码登录 | `-Dhitl.clientId=<id>`，`-Dhitl.legacy=false` 走新版端点 |
+| `MicrosoftAuthIT#hitlRefreshAndLogout` | 登录 → 刷新 → 注销 | 同上 |
+| `YggdrasilAuthIT#hitlRealLogin` | 登录 → 刷新 → 注销 | `-Dhitl.yggdrasilServer=<url> -Dhitl.username=<name> -Dhitl.password=<pwd>` |
+
+属性缺省时会提示在终端输入，因此不要重定向标准输入。每个 HITL 测试都有 `main` 方法，
+可以直接在 IDE 里运行，无需 Maven。
 
 ### 构建桌面端
 
@@ -214,8 +233,29 @@ cd .. && krema dev
 mvn test
 ```
 
-The real device-code login in `MicrosoftAuthTest` is tagged `hitl` and excluded by
-surefire by default; run `mvn test -Dgroups=hitl` to drive it manually.
+`mvn test` runs unit tests only (`*Test.java`, no network access: mocks / local stubs).
+Tests that reach the network live in integration tests (`*IT.java`) and run by default in
+`mvn verify` through failsafe. The cases that hit BMCLAPI are tagged `@Tag("network")`, but
+failsafe does not filter on that tag, so they still run by default. To run integration tests
+alone, use `mvn -pl core test-compile failsafe:integration-test failsafe:verify` or pick a class with
+`mvn -pl core test-compile failsafe:integration-test failsafe:verify -Dit.test=VersionIT`.
+
+Integration tests tagged `hitl` talk to real authentication servers and need a human in the
+loop, so failsafe excludes them by default. They are governed by both `-Dgroups` and
+`-DexcludedGroups`, so enabling them means clearing the exclusion too:
+
+```bash
+mvn -pl core verify -Dhitl.excluded= -Dgroups=hitl -Dit.test=MicrosoftAuthIT
+```
+
+| Test | Covers | Input |
+| --- | --- | --- |
+| `MicrosoftAuthIT#hitlRealLogin` | real device-code login | `-Dhitl.clientId=<id>`, `-Dhitl.legacy=false` for the modern endpoints |
+| `MicrosoftAuthIT#hitlRefreshAndLogout` | login → refresh → logout | same as above |
+| `YggdrasilAuthIT#hitlRealLogin` | login → refresh → logout | `-Dhitl.yggdrasilServer=<url> -Dhitl.username=<name> -Dhitl.password=<pwd>` |
+
+Missing properties are prompted for on the terminal, so do not redirect stdin. Every
+HITL test also has a `main` method, so it can be run from the IDE without Maven.
 
 ### Build Desktop
 

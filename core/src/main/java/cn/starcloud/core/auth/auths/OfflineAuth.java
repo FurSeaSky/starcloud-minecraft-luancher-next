@@ -1,6 +1,7 @@
 package cn.starcloud.core.auth.auths;
 
 import cn.starcloud.core.auth.dto.AuthSession;
+import cn.starcloud.core.auth.dto.DefaultAuthSession;
 import cn.starcloud.core.auth.enums.AuthFailureReason;
 import cn.starcloud.core.auth.exception.AuthException;
 import cn.starcloud.core.auth.itfes.AuthHandle;
@@ -100,7 +101,7 @@ public class OfflineAuth implements IAuth {
         UUID.nameUUIDFromBytes(("OfflinePlayer:" + username).getBytes(StandardCharsets.UTF_8))
             .toString();
     this.uuid = uuid;
-    AuthSession session = new AuthSession(username, uuid, "0", "0", Instant.MAX);
+    AuthSession session = new DefaultAuthSession(username, uuid, "0", "0", Instant.MAX);
     handle.update(new AuthState.Success(session));
     return handle;
   }

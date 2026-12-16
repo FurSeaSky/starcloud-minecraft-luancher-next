@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 import cn.starcloud.core.auth.dto.AuthSession;
+import cn.starcloud.core.auth.dto.DefaultAuthSession;
 import cn.starcloud.core.auth.enums.AuthFailureReason;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
@@ -33,7 +34,7 @@ class AuthStateTest {
 
   @Test
   void successWrapsTheSession() {
-    AuthSession session = new AuthSession("Notch", "uuid", "at", "rt", Instant.EPOCH);
+    AuthSession session = new DefaultAuthSession("Notch", "uuid", "at", "rt", Instant.EPOCH);
     AuthState.Success state = new AuthState.Success(session);
 
     assertSame(session, state.session());
@@ -60,8 +61,8 @@ class AuthStateTest {
   @Test
   void statesWithDifferentPayloadsAreNotEqual() {
     assertNotEquals(
-        new AuthState.Success(new AuthSession("a", "u", "at", "rt", Instant.EPOCH)),
-        new AuthState.Success(new AuthSession("b", "u", "at", "rt", Instant.EPOCH)));
+        new AuthState.Success(new DefaultAuthSession("a", "u", "at", "rt", Instant.EPOCH)),
+        new AuthState.Success(new DefaultAuthSession("b", "u", "at", "rt", Instant.EPOCH)));
     assertNotEquals(
         new AuthState.Failed(AuthFailureReason.NETWORK_ERROR, null),
         new AuthState.Failed(AuthFailureReason.CANCELLED, null));
