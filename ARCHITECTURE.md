@@ -198,24 +198,25 @@ Never log tokens, passwords, or credentials. Log the failure reason and the URL,
 
 - Every new public API in core must have at least one test.
 - Pure functions (UUID generation, version comparison, hash verification, argument building) must be tested directly, including boundary cases.
-- Tests must not depend on network access, the file system outside `target/`, the current time zone, or a display.
+- Unit tests (`*Test.java`, `mvn test`) must not depend on network access, the file system outside `target/`, the current time zone, or a display. Real network access belongs in integration tests (`*IT.java`, run by failsafe in `mvn verify`, tagged `@Tag("network")` but not filtered out by default).
 - A test that cannot fail is not a test. If a test passes no matter what the implementation does, rewrite it or delete it.
 - Critical paths (credentials/login, download, verification, JVM launch) must cover failure modes, not just the happy path.
-- Code that must reach a real provider is tagged `hitl` and excluded from the default run; it prints masked tokens and each state transition so a human can verify login, refresh and logout one by one.
+- Code that must reach a real provider is tagged `hitl` and excluded from the default run (in `*IT.java`); it prints masked tokens and each state transition so a human can verify login, refresh and logout one by one.
 
 - core 中每个新增的 public API 至少有一个测试。
 - 纯函数（UUID 生成、版本比较、哈希校验、参数构建）必须直接测试，包括边界情况。
-- 测试不得依赖网络、`target/` 之外的文件系统、当前时区或显示器。
+- 单元测试（`*Test.java`，`mvn test`）不得依赖网络、`target/` 之外的文件系统、当前时区或显示器；真实网络访问放在集成测试（`*IT.java`，`mvn verify` 由 failsafe 执行，标记 `@Tag("network")` 但默认不过滤）。
 - 一个不可能失败的测试不是测试。若测试无论实现如何都通过，要么重写，要么删除。
 - 关键路径（凭据/登录、下载、校验、JVM 启动）必须覆盖失败模式，而不只是 happy path。
-- 必须连真实服务的验证标记为 `hitl` 并排除在默认运行之外；它打印打码后的 token 与每次状态迁移，让人能逐项核对登录、刷新与注销。
+- 必须连真实服务的验证标记为 `hitl` 并排除在默认运行之外（位于 `*IT.java`）；它打印打码后的 token 与每次状态迁移，让人能逐项核对登录、刷新与注销。
 
 ## 8. Build and Packaging / 构建与打包
 
 | Operation / 操作 | Command / 命令 |
 | --- | --- |
 | Build everything / 构建全部 | `mvn package` |
-| Run tests / 运行测试 | `mvn test` |
+| Run unit tests / 运行单元测试 | `mvn test` |
+| Run integration tests / 运行集成测试 | `mvn verify` |
 | Format Java / 格式化 Java | `mvn spotless:apply` |
 | Run desktop in dev mode / 开发模式运行桌面端 | `cd web && krema dev` |
 | Build desktop artifact / 构建桌面端产物 | `cd web && krema build` |

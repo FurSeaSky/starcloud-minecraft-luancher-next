@@ -21,9 +21,16 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-class DownloadSchedulerAsyncTest {
+/**
+ * 集成测试：用本机回环 {@link HttpServer} 桩验证 {@link DownloadSchedulerAsync} 的下载、SHA-1 校验、重试与取消。
+ *
+ * <p>标记 {@code @Tag("network")} 但不过滤，{@code mvn verify} 默认执行；不访问外网。
+ */
+@Tag("network")
+class DownloadSchedulerAsyncIT {
 
   private HttpServer server;
   private String baseUrl;

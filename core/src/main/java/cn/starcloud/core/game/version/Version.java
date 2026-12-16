@@ -17,22 +17,27 @@ import java.util.List;
  *
  * <p>Fetches {@code version_manifest_v2.json} on first use and caches the version list in memory
  * for the lifetime of this instance. Switching the download source via {@link #setMirror(boolean)}
- * invalidates the cache so stale entries from another source are not reused, and
- * {@link #refreshCache()} forces an immediate reload.
+ * invalidates the cache so stale entries from another source are not reused, and {@link
+ * #refreshCache()} forces an immediate reload.
  */
 public class Version {
   private static final String MANIFEST_PATH = "/mc/game/version_manifest_v2.json";
 
-  private final DownloadStringSync downloader = new DownloadStringSync();
+  private final DownloadStringSync downloader;
   private final Gson gson = new Gson();
 
   private volatile boolean isMirror = true;
   private volatile List<VersionManifestEntry> cachedVersions = null;
 
-  /**
-   * Creates a {@code Version} manager defaulting to the mirror source with an empty cache.
-   */
-  public Version() {}
+  /** Creates a {@code Version} manager defaulting to the mirror source with an empty cache. */
+  public Version() {
+    this(new DownloadStringSync());
+  }
+
+  /** Creates a manager that downloads the manifest through the supplied downloader. */
+  Version(DownloadStringSync downloader) {
+    this.downloader = downloader;
+  }
 
   /**
    * Selects whether version manifests are fetched from the mirror or the official endpoint.
@@ -51,13 +56,14 @@ public class Version {
     // The cached list came from the previous source and may contain entries the new one lacks.
     this.cachedVersions = null;
   }
-  public VersionManifest getVersionManifest(){
+
+  public VersionManifest getVersionManifest() {
     URI versionUri = buildManifestUri();
     VersionManifest manifest;
     String json = downloader.download(new DownloadRequest(versionUri, null, null, null));
-    try{
+    try {
       manifest = gson.fromJson(json, VersionManifest.class);
-    }catch(JsonSyntaxException e){
+    } catch (JsonSyntaxException e) {
       throw new VersionException("version manifest json parse failed", e);
     }
     if (manifest == null || manifest.versions() == null || manifest.versions().isEmpty()) {
@@ -88,8 +94,8 @@ public class Version {
    * Finds a published version entry by its exact version ID.
    *
    * @param id target version identifier, such as {@code "1.21.4"}
-   * @return the matching {@link VersionManifestEntry}, or {@code null} if {@code id} is {@code null}
-   *     or not found in the manifest
+   * @return the matching {@link VersionManifestEntry}, or {@code null} if {@code id} is {@code
+   *     null} or not found in the manifest
    * @throws VersionException if loading the version manifest fails
    */
   public VersionManifestEntry getVersionInfoByID(String id) {

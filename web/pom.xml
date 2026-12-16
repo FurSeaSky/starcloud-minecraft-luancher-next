@@ -35,37 +35,53 @@
       <artifactId>slf4j-simple</artifactId>
       <version>${slf4j.version}</version>
     </dependency>
+
+    <!-- 单元测试 / 集成测试：JUnit 5 -->
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>5.12.2</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.mockito</groupId>
+      <artifactId>mockito-core</artifactId>
+      <version>${mockito.version}</version>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 
   <build>
     <sourceDirectory>back/src-java</sourceDirectory>
+    <testSourceDirectory>back/test-java</testSourceDirectory>
     <finalName>starcloud-web</finalName>
     <plugins>
-        <!-- Runs `npm run build` in front/ before process-resources copies dist/ into target/classes/assets.
-     Skipped with -Dskip.npm=true for backend-only rebuilds. -->
-        <plugin>
-            <groupId>org.codehaus.mojo</groupId>
-            <artifactId>exec-maven-plugin</artifactId>
-            <version>3.5.0</version>
-            <executions>
-                <execution>
-                    <id>npm-build</id>
-                    <phase>generate-resources</phase>
-                    <goals>
-                        <goal>exec</goal>
-                    </goals>
-                    <configuration>
-                        <skip>${skip.npm}</skip>
-                        <executable>npm</executable>
-                        <workingDirectory>${project.basedir}/front</workingDirectory>
-                        <arguments>
-                            <argument>run</argument>
-                            <argument>build</argument>
-                        </arguments>
-                    </configuration>
-                </execution>
-            </executions>
-        </plugin>
+      <!-- Runs `npm run build` in front/ before process-resources copies dist/ into target/classes/assets.
+           Skipped with -Dskip.npm=true for backend-only rebuilds. -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <version>3.5.0</version>
+        <executions>
+          <execution>
+            <id>npm-build</id>
+            <phase>generate-resources</phase>
+            <goals>
+              <goal>exec</goal>
+            </goals>
+            <configuration>
+              <skip>${skip.npm}</skip>
+              <executable>npm</executable>
+              <workingDirectory>${project.basedir}/front</workingDirectory>
+              <arguments>
+                <argument>run</argument>
+                <argument>build</argument>
+              </arguments>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
       <!-- krema runs a bare `mvn package` here without -am, so a sibling core jar would not exist yet.
            Compiling core's sources into this module keeps `krema build` self-sufficient. -->
       <plugin>
@@ -87,10 +103,48 @@
           </execution>
         </executions>
       </plugin>
+
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-compiler-plugin</artifactId>
       </plugin>
+
+      <!-- 单元测试：*Test.java，test 阶段执行 -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.5.2</version>
+        <configuration>
+          <includes>
+            <include>**/*Test.java</include>
+          </includes>
+          <excludes>
+            <exclude>**/*IT.java</exclude>
+          </excludes>
+        </configuration>
+      </plugin>
+
+      <!-- 集成测试：*IT.java，integration-test/verify 阶段执行 -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-failsafe-plugin</artifactId>
+        <version>3.5.2</version>
+        <executions>
+          <execution>
+            <goals>
+              <goal>integration-test</goal>
+              <goal>verify</goal>
+            </goals>
+          </execution>
+        </executions>
+        <configuration>
+          <useModulePath>false</useModulePath>
+          <includes>
+            <include>**/*IT.java</include>
+          </includes>
+        </configuration>
+      </plugin>
+
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-jar-plugin</artifactId>
@@ -103,6 +157,7 @@
           </archive>
         </configuration>
       </plugin>
+
       <!-- krema copies dist/ into target/classes only after Maven finishes, so the jar would ship
            without assets unless the bundle is pulled in during process-resources. -->
       <plugin>
@@ -127,6 +182,7 @@
           </execution>
         </executions>
       </plugin>
+
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-resources-plugin</artifactId>
@@ -150,6 +206,7 @@
           </execution>
         </executions>
       </plugin>
+
       <!-- Single-file distribution: `java -jar` must work without an external classpath. -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
@@ -177,6 +234,7 @@
           </execution>
         </executions>
       </plugin>
+
       <plugin>
         <groupId>com.diffplug.spotless</groupId>
         <artifactId>spotless-maven-plugin</artifactId>
